@@ -1,0 +1,351 @@
+<p align="center">
+  <img src="web/banner.png" alt="talon: turning trading fees into AI-powered market making" width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/tow3web3/talon/actions/workflows/test.yml"><img src="https://github.com/tow3web3/talon/actions/workflows/test.yml/badge.svg" alt="tests" /></a>
+  <img src="https://img.shields.io/badge/licence-MIT-ededed?labelColor=0c0c0c" alt="MIT licence" />
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2022-ededed?labelColor=0c0c0c" alt="Node 22 or newer" />
+  <img src="https://img.shields.io/badge/chain-Solana%20%C2%B7%20pump.fun-ee6a3b?labelColor=0c0c0c" alt="Solana, pump.fun" />
+  <img src="https://img.shields.io/badge/strategist-Claude-ee6a3b?labelColor=0c0c0c" alt="Claude strategist" />
+</p>
+
+<p align="center">
+  <a href="https://talon-smoky.vercel.app">Live site</a> ·
+  <a href="#run-it">Run it</a> ·
+  <a href="#the-strategist">The strategist</a> ·
+  <a href="#go-live">Go live</a> ·
+  <a href="docs/strategist.md">Strategist internals</a>
+</p>
+
+# talon
+
+talon is a trading bot for a pump.fun token. It collects the token's creator fees and uses
+them to buy the token back, but only once the price has fallen. The deeper the fall, the
+bigger the buy. On the way back up it sells a little, at a profit, and keeps the SOL for the
+next fall. Claude tunes it every few minutes inside fixed limits. A rule engine places every
+order.
+
+This repository is the whole thing: the engine, the Claude strategist, the risk limits, a
+market simulator, the on-chain execution for pump.fun, and the website. Run it on your own
+token from your own wallet. Nothing passes through anyone else.
+
+## Why not a normal buyback
+
+The usual fee buyback runs on a timer. It spends the fees as they come in, every few
+minutes, wherever the price happens to be: at the top, in the middle of a pump, when the
+chart needs no help. When the price then falls, the wallet is empty.
+
+talon holds the fees until the price has fallen, and saves its biggest buys for the deepest
+falls.
+
+<table>
+  <tr>
+    <td width="50%"><b>A buyback on a timer</b><br /><img src="web/figure-timer.svg" alt="Three days of a simulated price chart. The timer's small buys form an unbroken line of dots along the whole curve, peaks included." /></td>
+    <td width="50%"><b>talon</b><br /><img src="web/figure-talon.svg" alt="The same three days. talon's buys sit in the falls, the largest at the lowest points, and none near the peaks." /></td>
+  </tr>
+</table>
+
+Each dot is a buy, sized by the SOL spent. Same simulated market, same fees, run twice.
+
+| Over 24 simulated weeks | Timer buyback | talon |
+| --- | ---: | ---: |
+| SOL spent within 10% of the 12-hour high | 45% | **13%** |
+| Average buy, distance under the 12-hour high | 12% | **17%** |
+| Buys per week | 1,008 | 63 |
+| Treasury worth at the end | 62.4 SOL | 61.6 SOL |
+
+Read the last row too. Buying at better moments did not leave the treasury worth more in
+simulation: both ended about equal. What changes is *when* the buying arrives. The market
+is made up and cannot settle whether that helps a real chart. Reproduce the table with
+`npm run compare -- 7 24` and the pictures with `npm run figure`.
+
+## How it works
+
+```mermaid
+flowchart LR
+  T[Every trade in the token] -->|creator fee| W[(Treasury wallet)]
+  W --> E{{Rule engine}}
+  M[Market: price, volume, flow] --> E
+  M --> S[Strategist]
+  S -->|six bounded dials| G[Risk limits]
+  G --> E
+  E -->|price has fallen| B[Buy, in slices]
+  E -->|price climbing, lot in profit| X[Sell a little]
+  B --> W
+  X -->|SOL back for the next fall| W
+```
+
+Two parts with separate jobs:
+
+- **The engine** is plain deterministic code. It decides every order from fixed rules, and
+  it is the only thing that can spend. Read it in [`bot/src/core/engine.ts`](bot/src/core/engine.ts).
+- **The strategist** reads the market every few minutes and turns six dials that shift how
+  the engine behaves. It is Claude when credentials are present and a built-in rulebook
+  otherwise. It holds no keys and never places an order.
+
+### The engine's rules
+
+**Buying.** The engine tracks the highest price of the last 12 hours and measures how far
+the price sits under it. Five rungs sit below that high:
+
+| Rung | Fall from the 12-hour high | Share of the treasury spent |
+| ---: | ---: | ---: |
+| 1 | 6% | 2% |
+| 2 | 10% | 5% |
+| 3 | 14% | 12% |
+| 4 | 19% | 25% |
+| 5 | 25% | 40% |
+
+- Rung depths stretch when the token is volatile and tighten when it is calm (0.6× to 3×),
+  so a normal wiggle on a wild day is not a "dip".
+- **Falling-knife guard.** A rung that is reached while the price is still dropping fast
+  waits for the fall to slow, for up to five minutes, before it buys.
+- Buys go out in slices, each moving the price by 1.5% at most.
+- A rung buys once, then is ready again only after the price has recovered halfway back.
+- At most 60% of the treasury is spent in any 24 hours, so SOL is left for a deeper fall.
+
+**Selling.** Every buy is kept as its own lot with its own cost. A lot is sold only when the
+price is above its cost plus a margin (12% by default), cheapest lots first, only while the
+price is within 3% of its one-hour high, and only as a share of what other traders are net
+buying (10% by default). Sells are sliced too, each moving the price by 0.4% at most, with
+no more than 8% of the holdings sold in any hour. The SOL goes back to the treasury.
+
+**Never.** SOL never leaves the treasury except to buy the token. No sell realises a loss.
+The bot never trades to create volume: every order answers a fall or real buying.
+
+All the numbers are in [`bot/src/core/params.ts`](bot/src/core/params.ts).
+
+## The strategist
+
+A language model is good at reading a situation and bad at arithmetic, and it remembers
+nothing between calls. The strategist is built around those two facts. Code does every
+computation before the model is asked anything, the model's own past calls are handed back
+to it with what happened next, and whatever it answers passes through fixed risk limits
+before it reaches the engine.
+
+```mermaid
+flowchart TD
+  H[(48 hours of price history,<br />24 hours of 5-minute candles)] --> F
+  subgraph before [Before the model]
+    F[Signal extraction<br /><code>brain/features.ts</code>]
+    L[(Decision ledger<br /><code>brain/ledger.ts</code>)]
+  end
+  F -->|flow, volatility, chart structure,<br />how this token's dips behave| C
+  L -->|its last 10 calls, each graded<br />on the hour that followed| C
+  C[Claude<br /><code>brain/claude.ts</code><br />structured output: regime,<br />six dials, confidence, one note]
+  C --> R[Risk limits<br /><code>brain/governor.ts</code>]
+  R -->|dials actually in force| EN{{Rule engine}}
+  R -->|what was asked, what was allowed| L
+  EN -->|trades and price, one hour on| L
+  C -.->|no answer for 30 minutes| D[Dials reset to defaults]
+```
+
+**1. Signal extraction.** About 600 figures go to the model at each review. Besides four
+hours of raw candles, the bot computes and hands over:
+
+- buying against selling pressure over 15 minutes, 1 hour and 4 hours, and how it is shifting;
+- volatility now against the last 24 hours, and volume now against an average hour;
+- the chart's turning points, and whether lows are rising or highs are falling;
+- **dip anatomy**: every past dip of this token replayed through the engine's own definition
+  of a dip. How deep they went, how long they took to bottom, how hard they bounced, and
+  how many reached each rung. A ladder whose bottom rungs are never reached leaves the
+  treasury idle. One whose top rungs are hit by every wiggle spends it too early.
+
+**2. Memory.** Each time the strategist changes its reading or a dial, the call is written
+to a ledger. An hour later the bot grades it: what the price did, its best and worst
+points, what the bot bought and sold in that hour, and whether those buys ended in profit.
+The last ten entries go into the next request. The model is told to read its record first,
+and to move back toward neutral when its calls keep being followed by the opposite of what
+they expected. This is feedback inside the prompt. The model's weights never change.
+
+**3. The decision.** Claude returns a structured answer, checked against a schema: one of
+six market regimes, the six dials, a confidence from 0 to 1, and one or two factual
+sentences that are published word for word.
+
+| Dial | Range | Neutral | What it does |
+| --- | --- | ---: | --- |
+| `depthScale` | 0.6 to 2.5 | 1 | Multiplies every rung depth. Higher waits for deeper falls. |
+| `sizeScale` | 0.25 to 1.5 | 1 | Multiplies what each rung spends. |
+| `minProfit` | 5% to 75% | 12% | Gain over a lot's cost needed before it is sold. |
+| `sellParticipation` | 2% to 25% | 10% | Share of other traders' net buying that is sold into. |
+| `pauseBuys` | on / off | off | Stops buying, for a token that is failing rather than dipping. |
+| `pauseSells` | on / off | off | Stops selling, when a sale would hurt a fragile recovery. |
+
+**4. Risk limits.** Deterministic code sits between the answer and the engine:
+
+- every dial is clamped to its range, and malformed values are ignored;
+- a dial moves toward **more risk** one small step per review (half a step when the model's
+  confidence is under 0.5), while a move toward **caution** applies in full, at once;
+- in a sell-off (down 18% in an hour, or 45% under the 24-hour high) buys are never
+  shallower or larger than neutral, whatever was asked;
+- in thin trading, buys are not enlarged and sells are not sped up.
+
+**5. Failing safe.** Anything but a clean, complete answer is thrown away: a refusal, a
+cut-off reply, an answer that does not match the schema. If the strategist is silent for
+30 minutes the dials go back to neutral and the log says so. With no credentials at all, a
+built-in rulebook reads the same data, turns the same dials, and signs its own notes.
+
+**What the model never gets.** No keys, no way to place or size an order, and no text from
+the outside world: its input is numbers measured by the bot plus its own earlier notes, so
+nothing a stranger writes can reach the prompt.
+
+The full contract (every field the model sees, the prompt, the limits) is in
+[`docs/strategist.md`](docs/strategist.md).
+
+## Run it
+
+Needs Node 22 or newer.
+
+```sh
+git clone https://github.com/tow3web3/talon.git
+cd talon/bot
+npm install
+npm run sim
+```
+
+Open http://localhost:8787. That is the full bot on a made-up market, running 120 times
+faster than real time, with the website on top.
+
+| Command | What it does |
+| --- | --- |
+| `npm run sim` | Made-up market, the real rules, site on http://localhost:8787. |
+| `npm run paper` | Real prices for `TOKEN_MINT` from DexScreener, pretend money, no orders sent. |
+| `npm run live` | pump.fun on mainnet. A rehearsal unless `LIVE_SEND=1` (see [Go live](#go-live)). |
+| `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
+| `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
+| `npm test` | The 74 tests. |
+| `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
+| `npm run figure` | Redraws the comparison pictures above. |
+
+Settings go in `bot/.env`. Copy [`bot/.env.example`](bot/.env.example) and fill it in.
+
+### Connect Claude
+
+The strategist calls the Claude API (`claude-opus-5-6` by default, `TALON_MODEL` to change it).
+Give it credentials, then run paper or live mode:
+
+```sh
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+With `ANTHROPIC_API_KEY` in `bot/.env` the bot uses Claude on its own. After `ant auth login`,
+add `BRAIN=claude` to `bot/.env`. With neither, the built-in rulebook runs and says so.
+
+## Go live
+
+Live mode trades one pump.fun token from one wallet, on the bonding curve before the token
+graduates and on its PumpSwap pool after. It uses pump.fun's own SDK (`@pump-fun/pump-sdk`).
+
+The wallet only earns the token's creator fees if it is the token's creator, or is listed in
+the token's pump.fun fee-sharing setup. Otherwise the bot can only trade SOL sent to it.
+
+1. **Create the wallet.** `npm run keygen` writes `bot/keys/talon.json` and prints the public
+   address. Back the file up offline. Whoever holds it controls the wallet. Never paste its
+   contents anywhere, and never commit it (`bot/keys/` is git-ignored).
+2. **Get an RPC endpoint.** A dedicated Solana mainnet endpoint from any provider. The public
+   one is rate-limited and drops transactions.
+3. **Fill in `bot/.env`:** `MODE=live`, `TOKEN_MINT`, `RPC_URL`, `KEYPAIR_PATH=keys/talon.json`.
+4. **Check.** `npm run check` reads the chain and prints the market, what the wallet holds and
+   who receives the creator fees. It prices a small order and, if the wallet holds a little
+   SOL, simulates a buy, the matching sell and a fee collection. Nothing is signed or sent.
+5. **Rehearse.** `npm run live` without `LIVE_SEND`. Real prices, every transaction built and
+   simulated, pretend money. The site shows it as a practice run. Let it run through a dip.
+6. **Arm it, small.** Put about 0.1 SOL in the wallet for network fees, then start with
+   `LIVE_SEND=1` and low limits, for example `MAX_ORDER_SOL=0.05` and `MAX_DAILY_BUY_SOL=0.2`.
+   Watch the first buy, the first sell and the first fee collection on a block explorer
+   (every trade on the site links to its transaction). Raise the limits only after that.
+7. **Publish.** Run the bot on a machine that stays up, put its public address in `apiUrl`
+   in `web/config.js` together with `contract` and `wallet`, and deploy the site.
+
+What keeps it safe:
+
+- **Hard limits.** `MAX_ORDER_SOL` and `MAX_DAILY_BUY_SOL` cap buys whatever the strategy asks
+  for. An order can never cost more than its budget: the slippage allowance is taken out of it.
+- **Simulate first.** Every transaction is simulated on the network before it is signed. If
+  the simulation fails, nothing is sent.
+- **Stop switch.** Create a file named `STOP` in `bot/data/`. No transaction is sent until
+  it is removed.
+- **The wallet is the truth.** The books are corrected to the wallet's real SOL balance on
+  every tick. Tokens the bot did not buy itself are left alone.
+- **Saved state.** Holdings, costs, history and the strategist's ledger are saved to
+  `bot/data/` and resumed on restart. A rehearsal and a live run never share a file.
+- **Unknown outcome.** If the network cannot say whether a sent order went through, the bot
+  stops trading until it is restarted.
+- **A read-only API.** The bot serves its state at `/api/state` and a live stream at
+  `/api/stream`. There is no endpoint that changes anything.
+
+## What has and has not been proven
+
+Read this before you trust it with money.
+
+- **Checked on mainnet by simulation** (22 December 2026): buying and selling on a bonding
+  curve and on a PumpSwap pool, and collecting creator fees as a token's creator. The network
+  accepted every transaction the bot built. Nothing was sent.
+- **Never done: a real transaction.** Sending, confirming and reading back a trade has only
+  run against a scripted chain in the tests. The first real order is step 6 above.
+- **Never run: the fee-sharing route.** Collecting fees through a pump.fun sharing config is
+  written from the SDK documentation and has not been simulated.
+- **Never run: a real Claude call.** The Claude strategist, its request and the handling of
+  every kind of bad reply are covered by tests with a stand-in client. It has not been run
+  against the API yet, so nothing is known about how well it tunes a real market.
+- **One token per process.** Running it for several tokens needs per-token accounting
+  (ideally one wallet per token), which does not exist yet. The site's Tokens and
+  Add-your-token pages are the front end only.
+- **No proof of an edge.** See the table at the top: better-timed buys, about the same
+  treasury. The simulator is a toy. A rehearsal on a real token is the next real evidence.
+
+## The website
+
+`web/` is a static site with three pages: the live board, the list of connected tokens, and
+the page for creators who want the bot on their token. The board reads the bot's API and
+falls back to a built-in demo, the same engine compiled for the browser, when no bot answers.
+
+Everything that changes at launch is in [`web/config.js`](web/config.js): ticker, contract
+address, wallet, API address and links. No rebuild is needed after editing it.
+
+```sh
+cd web && npm install && npm run build   # after changing anything under web/src/
+cd bot && npm run build:web              # after changing the engine or the simulator
+```
+
+Deploy `web/` to any static host.
+
+## Layout
+
+```
+bot/
+  src/core/      the engine, its parameters, the loop that ties everything together
+  src/brain/     the strategist: signals, ledger, Claude, risk limits, rulebook
+  src/live/      pump.fun execution, wallet, saved state, preflight check
+  src/sim/       the made-up market
+  src/feeds/     real prices for paper mode
+  test/          74 tests
+web/             the site
+docs/            how the strategist works, in full
+```
+
+## Tests
+
+```sh
+cd bot && npm test && npm run typecheck
+```
+
+The tests hold the bot to its promises: no sell at a loss, no buy without a dip, SOL only
+ever spent on the token, hard caps respected, a failed or unreadable transaction never
+counted as a trade, the risk limits overriding a reckless strategist, the same seed
+replaying the same run exactly.
+
+## Before you run it on a real token
+
+- A bot trading a token you issued, and a bot holding other people's fees and trading with
+  them, can both fall under market-conduct and custody rules. Get legal advice first.
+- On pump.fun a token can currently change its creator fee wallet only once. Routing fees
+  to a wallet cannot be taken back.
+- Whatever a website built on this says about the bot has to be true of the bot you run.
+- This is experimental software, provided as is, with no warranty. Memecoins can go to
+  zero. Nothing here is financial advice.
+
+## Licence
+
+[MIT](LICENSE)

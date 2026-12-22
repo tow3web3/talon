@@ -1,0 +1,17 @@
+node_modules/
+.DS_Store
+*.log
+
+# Secrets and local settings. Only the example file is ever committed.
+.env
+.env.*
+!.env.example
+
+# The bot's wallet key and its saved state. Never commit either.
+bot/keys/
+bot/data/
+
+# Local tooling
+.vercel/
+.cursor/
+.playwright-mcp/

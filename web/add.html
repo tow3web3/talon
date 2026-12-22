@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>talon: put the bot on your token</title>
+    <meta name="description" content="Route your token's creator fees to the talon wallet and the bot buys your token when it falls." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="talon: put the bot on your token" />
+    <meta property="og:description" content="Route your token's creator fees to the talon wallet and the bot buys your token when it falls." />
+    <meta property="og:image" content="https://talon-smoky.vercel.app/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0c0c0c" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <!-- Launch settings (ticker, contract, wallet, links, connected tokens) live in config.js. -->
+    <script src="config.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+
+    <div class="frame">
+      <header class="row bar">
+        <a class="brand" href="index.html" aria-label="talon, home">
+          <img src="logo.svg" alt="" width="134" height="28" />
+        </a>
+        <nav aria-label="Site">
+          <a href="index.html#board">live board</a>
+          <a href="index.html#how">how it works</a>
+          <a href="tokens.html">tokens</a>
+          <a href="add.html" aria-current="page">add your token</a>
+          <a href="https://github.com/tow3web3/talon" data-link="github" target="_blank" rel="noopener">source code</a>
+        </nav>
+      </header>
+
+      <main id="main">
+        <section class="row row-hero">
+          <div class="cell hero hero-page">
+            <h1>Put the bot on your token</h1>
+            <p class="lede">
+              Route your token's creator fees to the talon wallet. An AI-guided bot uses them to buy your token
+              when it falls, sells a little on the way back up, and shows every trade on a public board.
+            </p>
+          </div>
+          <div class="cell">
+            <div class="head">
+              <h2>Service</h2>
+              <p class="cap" id="service-cap">not open yet</p>
+            </div>
+            <dl class="kv">
+              <div>
+                <dt>Works with</dt>
+                <dd>pump.fun tokens</dd>
+              </div>
+              <div>
+                <dt>Your fees buy</dt>
+                <dd>your token only</dd>
+              </div>
+              <div>
+                <dt>Trades</dt>
+                <dd>public, per token</dd>
+              </div>
+              <div>
+                <dt>Tokens connected</dt>
+                <dd><a href="tokens.html" id="service-count">0</a></dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <ol class="row row-thirds steps steps-wide">
+          <li class="cell">
+            <span class="step-n">1</span>
+            <h2>Check your token</h2>
+            <p>Paste your token's address to see what the bot would have to work with.</p>
+            <form class="check" id="check" novalidate>
+              <label for="mint">Token address</label>
+              <div class="check-row">
+                <input id="mint" name="mint" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="mint address" />
+                <button class="button" type="submit">Check</button>
+              </div>
+              <p class="check-message" id="check-message" role="status" aria-live="polite"></p>
+            </form>
+            <dl class="kv" id="check-result" hidden>
+              <div>
+                <dt>Token</dt>
+                <dd id="r-name"></dd>
+              </div>
+              <div>
+                <dt>SOL in the pool</dt>
+                <dd id="r-liquidity"></dd>
+              </div>
+              <div>
+                <dt>Volume, 24h</dt>
+                <dd id="r-volume"></dd>
+              </div>
+              <div>
+                <dt>Fees a day at 0.5%</dt>
+                <dd id="r-fees"></dd>
+              </div>
+            </dl>
+            <p class="note" id="check-note" hidden>
+              Figures from DexScreener. The fee estimate assumes a 0.5% creator fee on that volume. Your real rate
+              depends on your token's fee tier.
+            </p>
+          </li>
+
+          <li class="cell">
+            <span class="step-n">2</span>
+            <h2>Route your creator fees</h2>
+            <p>
+              In your launchpad's creator fee settings, set the wallet below as the wallet that receives your
+              token's creator fees.
+            </p>
+            <button class="address" id="wallet" type="button" disabled>
+              <span class="address-label">wallet</span>
+              <span class="address-value" id="wallet-value">published when the service opens</span>
+            </button>
+            <p class="note" id="wallet-note">
+              Do not route fees anywhere yet. The address will appear here once the live bot is running.
+            </p>
+          </li>
+
+          <li class="cell">
+            <span class="step-n">3</span>
+            <h2>Tell us</h2>
+            <p>
+              Send us your token's address. The bot starts trading it, and its board appears on the
+              <a href="tokens.html">tokens page</a>.
+            </p>
+            <div class="actions">
+              <a class="button button-solid" id="contact" href="#" hidden>Send your token</a>
+            </div>
+            <p class="note" id="contact-note">Requests are not open yet.</p>
+          </li>
+        </ol>
+
+        <section class="row row-halves" aria-label="What your fees do, and what to know first">
+          <div class="cell">
+            <div class="head">
+              <h2>What your fees do</h2>
+              <p class="cap">commitments</p>
+            </div>
+            <ul class="list">
+              <li><strong>Fees from your token buy your token.</strong> They are never spent on another one.</li>
+              <li><strong>It buys dips, not tops.</strong> Five levels under the 12-hour high, bigger buys on deeper dips.</li>
+              <li><strong>An AI tunes it.</strong> Every few minutes Claude reads about 600 live figures and adjusts the bot, inside fixed limits.</li>
+              <li><strong>It sells only at a profit,</strong> a little at a time, and that SOL goes back into buying your token.</li>
+              <li><strong>No fake volume.</strong> The bot trades on a signal, never to pad the numbers.</li>
+              <li><strong>Everything is public.</strong> The wallet, every trade and every note, on a board for your token.</li>
+            </ul>
+          </div>
+
+          <div class="cell">
+            <div class="head">
+              <h2>Before you decide</h2>
+              <p class="cap">read this first</p>
+            </div>
+            <ul class="list">
+              <li>
+                <strong>You can run it yourself instead.</strong> The bot is open source. Run it from your own
+                wallet and your fees never leave your hands:
+                <a href="https://github.com/tow3web3/talon" data-link="github" target="_blank" rel="noopener">get the code</a>.
+              </li>
+              <li>
+                <strong>It can be a one-way decision.</strong> At the time of writing, pump.fun lets a token change
+                its creator fee wallet only once, then locks it. Check the current rules before you route anything.
+              </li>
+              <li>
+                <strong>The wallet is ours, not yours.</strong> Fees you route are spent by the bot under the rules
+                on this site. You cannot withdraw them.
+              </li>
+              <li>
+                <strong>There is no live track record yet.</strong> In simulation the bot bought deeper falls than
+                a buyback on a timer, but both treasuries ended up worth about the same.
+              </li>
+              <li>It cannot stop a crash, and with no trading there are no fees to spend.</li>
+              <li>When the bot sells, one of your holders is buying. The profit goes back into buying, but it is still a sale.</li>
+              <li>Nothing on this page is financial advice.</li>
+            </ul>
+          </div>
+        </section>
+      </main>
+
+      <footer class="row foot">
+        <p class="brand">
+          <img src="logo.svg" alt="talon" width="67" height="14" />
+        </p>
+        <p>An experiment in putting creator fees to work. Not an investment product.</p>
+        <p class="foot-links" id="footer-links"></p>
+      </footer>
+    </div>
+
+    <script type="module" src="js/add.js"></script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "talon-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "talon website: live board, connected tokens, and the add-your-token page.",
+  "scripts": {
+    "build": "esbuild src/main.js src/tokens.js src/add.js --bundle --format=esm --target=es2020 --minify --outdir=js",
+    "dev": "esbuild src/main.js src/tokens.js src/add.js --bundle --format=esm --target=es2020 --sourcemap --outdir=js --watch"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

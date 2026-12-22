@@ -1,0 +1,40 @@
+{
+  "name": "talon-bot",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "talon: a treasury bot that recycles creator fees into dip-sized buybacks and slow sells into strength.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "sim": "MODE=sim tsx src/main.ts",
+    "paper": "MODE=paper tsx src/main.ts",
+    "live": "MODE=live tsx src/main.ts",
+    "check": "tsx src/live/check.ts",
+    "keygen": "tsx src/live/keygen.ts",
+    "compare": "tsx src/compare.ts",
+    "figure": "tsx src/figure.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "build:web": "esbuild src/browser.ts --bundle --format=iife --global-name=TalonSim --target=es2020 --minify --outfile=../web/sim.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
+    "@pump-fun/pump-sdk": "^4.3.2",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "bn.js": "^5.2.5",
+    "bs58": "^4.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bn.js": "^5.2.0",
+    "@types/bs58": "^4.0.4",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}

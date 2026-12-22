@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>talon: tokens the bot runs on</title>
+    <meta name="description" content="Every token whose creator fees are routed to talon, with its fees, trades and result." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="talon: tokens the bot runs on" />
+    <meta property="og:description" content="Every token whose creator fees are routed to talon, with its fees, trades and result." />
+    <meta property="og:image" content="https://talon-smoky.vercel.app/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0c0c0c" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <!-- Launch settings (ticker, contract, wallet, links, connected tokens) live in config.js. -->
+    <script src="config.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+
+    <div class="frame">
+      <header class="row bar">
+        <a class="brand" href="index.html" aria-label="talon, home">
+          <img src="logo.svg" alt="" width="134" height="28" />
+        </a>
+        <nav aria-label="Site">
+          <a href="index.html#board">live board</a>
+          <a href="index.html#how">how it works</a>
+          <a href="tokens.html" aria-current="page">tokens</a>
+          <a href="add.html">add your token</a>
+          <a href="https://github.com/tow3web3/talon" data-link="github" target="_blank" rel="noopener">source code</a>
+        </nav>
+      </header>
+
+      <main id="main">
+        <section class="row row-hero">
+          <div class="cell hero hero-page">
+            <h1>Where the bot runs</h1>
+            <p class="lede">
+              Every token whose creator fees are routed to talon. The bot buys each one when it falls, with that
+              token's own fees, and every trade is public.
+            </p>
+            <div class="actions">
+              <a class="button button-solid" href="add.html">Add your token</a>
+            </div>
+          </div>
+          <div class="cell">
+            <div class="head">
+              <h2>All tokens</h2>
+              <p class="cap" id="totals-cap">live tokens only</p>
+            </div>
+            <dl class="kv">
+              <div>
+                <dt>Tokens connected</dt>
+                <dd id="total-tokens">0</dd>
+              </div>
+              <div>
+                <dt>Fees received</dt>
+                <dd><span id="total-fees">0</span> SOL</dd>
+              </div>
+              <div>
+                <dt>Buys made</dt>
+                <dd id="total-buys">0</dd>
+              </div>
+              <div>
+                <dt>Sells made</dt>
+                <dd id="total-sells">0</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <section class="row" aria-labelledby="list-title">
+          <div class="cell">
+            <div class="head">
+              <h2 id="list-title">Connected tokens</h2>
+              <p class="cap" id="list-cap">&nbsp;</p>
+            </div>
+            <div class="table-wrap" id="table-wrap" hidden>
+              <table class="tokens">
+                <thead>
+                  <tr>
+                    <th scope="col">Token</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="num">Under 12h high</th>
+                    <th scope="col" class="num">Fees in</th>
+                    <th scope="col" class="num">Buys</th>
+                    <th scope="col" class="num">Sells</th>
+                    <th scope="col" class="num">Treasury</th>
+                    <th scope="col" class="num">Result</th>
+                  </tr>
+                </thead>
+                <tbody id="tokens"></tbody>
+              </table>
+            </div>
+            <div class="empty-state" id="empty" hidden>
+              <p class="empty-title">No token is connected yet.</p>
+              <p class="body">
+                The first one will appear here on the day the bot goes live, with its fees, its trades and its
+                result. Nothing is listed on this page unless its fees really are routed to the bot.
+              </p>
+            </div>
+            <p class="note">
+              Fees in, treasury and result are in SOL. Result: what a token's treasury is worth now, tokens at
+              today's price, minus the fees that went in. It falls when the price falls.
+            </p>
+          </div>
+        </section>
+      </main>
+
+      <footer class="row foot">
+        <p class="brand">
+          <img src="logo.svg" alt="talon" width="67" height="14" />
+        </p>
+        <p>An experiment in putting creator fees to work. Not an investment product.</p>
+        <p class="foot-links" id="footer-links"></p>
+      </footer>
+    </div>
+
+    <script type="module" src="js/tokens.js"></script>
+  </body>
+</html>

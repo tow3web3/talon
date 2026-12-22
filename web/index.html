@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>talon: creator fees that buy the dips</title>
+    <meta
+      name="description"
+      content="Every $talon trade pays a creator fee. A bot collects every one, waits for the price to fall, and buys. The deeper the fall, the bigger the buy."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="talon: creator fees that buy the dips" />
+    <meta property="og:description" content="Every $talon trade pays a creator fee. A bot collects every one, waits for the price to fall, and buys. The deeper the fall, the bigger the buy." />
+    <meta property="og:image" content="https://talon-smoky.vercel.app/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0c0c0c" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+
+    <!-- Launch settings (ticker, contract, wallet, links, connected tokens) live in config.js. -->
+    <script src="config.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#board">Skip to the live board</a>
+
+    <div class="frame">
+      <header class="row bar">
+        <a class="brand" href="index.html" aria-label="talon, home">
+          <img src="logo.svg" alt="" width="134" height="28" />
+        </a>
+        <nav aria-label="Site">
+          <a href="#board">live board</a>
+          <a href="#how">how it works</a>
+          <a href="tokens.html">tokens</a>
+          <a href="add.html">add your token</a>
+          <a href="https://github.com/tow3web3/talon" data-link="github" target="_blank" rel="noopener">source code</a>
+        </nav>
+      </header>
+
+      <main id="top">
+        <section class="row row-hero">
+          <div class="cell hero">
+            <h1>The fees buy the dips.</h1>
+            <p class="lede">
+              talon is an AI-guided trading bot. Every <span data-ticker>$talon</span> trade pays a small creator fee:
+              the bot collects it, waits for the price to fall, and buys. The deeper the fall, the bigger the buy.
+              When the price climbs back, it sells a little at a profit and keeps that for the next fall.
+            </p>
+            <div class="actions">
+              <a class="button button-solid" href="add.html">Add your token</a>
+              <a class="button" id="buy-link" href="#" hidden>Buy</a>
+              <a class="textlink" href="tokens.html">Connected tokens</a>
+            </div>
+            <button class="contract" id="contract" type="button" disabled>
+              <span class="contract-label">contract</span>
+              <span class="contract-value" id="contract-value">not launched yet</span>
+            </button>
+          </div>
+
+          <div class="cell">
+            <div class="head">
+              <h2>Right now</h2>
+              <p class="cap" id="mode-tag">connecting</p>
+            </div>
+            <dl class="kv">
+              <div class="kv-status">
+                <dt>Status</dt>
+                <dd>
+                  <span class="status" id="status" data-active="false">PERCHED</span>
+                  <span class="gloss" id="status-gloss" role="status" aria-live="polite">waiting for a fall</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Price</dt>
+                <dd><span id="now-price">0</span> SOL <span class="dim" id="now-change"></span></dd>
+              </div>
+              <div>
+                <dt>Under the 12h high</dt>
+                <dd id="now-drawdown">0%</dd>
+              </div>
+              <div>
+                <dt>Next buy</dt>
+                <dd id="now-next">warming up</dd>
+              </div>
+              <div>
+                <dt>Ready to spend</dt>
+                <dd><span id="now-ready">0</span> SOL</dd>
+              </div>
+              <div>
+                <dt>Volume, 24h</dt>
+                <dd><span id="now-volume">0</span> SOL</dd>
+              </div>
+              <div>
+                <dt>Tuned by</dt>
+                <dd id="now-brain">&nbsp;</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <section id="why" aria-labelledby="why-title">
+          <div class="row">
+            <div class="cell">
+              <div class="head head-section">
+                <h2 id="why-title">The usual buyback runs on a timer. talon waits for the dip.</h2>
+                <p class="cap">same market, two bots</p>
+              </div>
+              <p class="body body-wide">
+                A fee buyback normally spends the fees as they come in, every few minutes, wherever the price
+                happens to be: at the top, in the middle of a pump, when the chart needs no help. When the price
+                then falls, the wallet is empty. talon holds the fees until the price has fallen, and saves the
+                biggest buys for the deepest falls.
+              </p>
+            </div>
+          </div>
+          <div class="row row-halves versus">
+            <figure class="cell">
+              <figcaption class="head">
+                <h3>A buyback on a timer</h3>
+                <p class="cap"><span class="dot dot-timer" aria-hidden="true"></span>each dot is a buy</p>
+              </figcaption>
+              <img
+                src="figure-timer.svg"
+                width="600"
+                height="230"
+                loading="lazy"
+                alt="Three days of a simulated price chart. The timer buyback's 432 small buys form an unbroken line of dots along the whole price curve, the peaks included."
+              />
+              <dl class="kv">
+                <div>
+                  <dt>Spent within 10% of the high</dt>
+                  <dd>45%</dd>
+                </div>
+                <div>
+                  <dt>Average buy, under the 12h high</dt>
+                  <dd>12%</dd>
+                </div>
+                <div>
+                  <dt>Buys in a week</dt>
+                  <dd>1,008</dd>
+                </div>
+              </dl>
+            </figure>
+            <figure class="cell">
+              <figcaption class="head">
+                <h3>talon</h3>
+                <p class="cap"><span class="dot dot-talon" aria-hidden="true"></span>bigger dot, bigger buy</p>
+              </figcaption>
+              <img
+                src="figure-talon.svg"
+                width="600"
+                height="230"
+                loading="lazy"
+                alt="The same three days. talon makes 18 buys, all of them in the falls and the largest at the lowest points. It buys nothing near the peaks."
+              />
+              <dl class="kv">
+                <div>
+                  <dt>Spent within 10% of the high</dt>
+                  <dd>13%</dd>
+                </div>
+                <div>
+                  <dt>Average buy, under the 12h high</dt>
+                  <dd>17%</dd>
+                </div>
+                <div>
+                  <dt>Buys in a week</dt>
+                  <dd>63</dd>
+                </div>
+              </dl>
+            </figure>
+          </div>
+          <div class="row">
+            <div class="cell">
+              <p class="note note-wide">
+                A simulation, not a track record: 24 made-up markets of one week each, with the same fees going to
+                both bots. The charts show three days of the market closest to the average. Buying at better
+                moments did not leave the treasury worth more: both ended about equal. What changes is when the
+                buying arrives. Reproduce it with <code>npm run compare</code> from the
+                <a href="https://github.com/tow3web3/talon" data-link="github" target="_blank" rel="noopener">source code</a>.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="built-title">
+          <div class="row">
+            <div class="cell">
+              <div class="head head-section">
+                <h2 id="built-title">An AI bot that buys the dips</h2>
+                <p class="cap">what it is made of</p>
+              </div>
+            </div>
+          </div>
+          <ul class="row row-four facts">
+            <li class="cell">
+              <p class="fact-figure">600 figures</p>
+              <h3>An AI reads the market</h3>
+              <p>
+                Every few minutes, day and night, Claude, Anthropic's AI model, reads about 600 live figures: four
+                hours of price candles, buying and selling pressure, how this token's past dips played out, the
+                treasury. Then it re-tunes the bot.
+              </p>
+            </li>
+            <li class="cell">
+              <p class="fact-figure">5 levels</p>
+              <h3>Bigger dips, bigger buys</h3>
+              <p>
+                From 2% of the treasury on a small dip to 40% on a deep one. Near the high it buys nothing. A daily
+                cap keeps part of the treasury in reserve.
+              </p>
+            </li>
+            <li class="cell">
+              <p class="fact-figure">1 hour later</p>
+              <h3>It checks its own calls</h3>
+              <p>
+                Every decision is written down. An hour later the bot records what the price and its own trades
+                did next, and the AI reads that record before it decides again.
+              </p>
+            </li>
+            <li class="cell">
+              <p class="fact-figure">4,000 hours</p>
+              <h3>Tested before it trades</h3>
+              <p>
+                Run through more than 4,000 hours of simulated markets, with 74 automated tests on its rules: no
+                selling at a loss, no buying without a dip, hard caps on size.
+              </p>
+            </li>
+          </ul>
+        </section>
+
+        <section class="row" id="board" aria-labelledby="chart-title">
+          <div class="cell">
+            <div class="head">
+              <h2 id="chart-title">Price</h2>
+              <div class="ranges cap" role="group" aria-label="Time range">
+                <button type="button" data-range="6" aria-pressed="false">6h</button>
+                <button type="button" data-range="24" aria-pressed="true">24h</button>
+                <button type="button" data-range="48" aria-pressed="false">48h</button>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="chart" role="img" aria-label="Price over time, with the bot's buys, sells and buy levels marked."></canvas>
+              <div class="tooltip" id="tooltip" hidden></div>
+            </div>
+            <ul class="key" aria-label="Chart key">
+              <li><span class="mk mk-buy" aria-hidden="true"></span>bot bought</li>
+              <li><span class="mk mk-sell" aria-hidden="true"></span>bot sold</li>
+              <li><span class="mk mk-high" aria-hidden="true"></span>12h high</li>
+              <li><span class="mk mk-level" aria-hidden="true"></span>buy levels</li>
+              <li>times in UTC</li>
+            </ul>
+            <p class="note" id="board-note">Connecting to the bot.</p>
+          </div>
+        </section>
+
+        <section class="row row-three" aria-label="Live board">
+          <div class="cell">
+            <div class="head">
+              <h2>Buy levels</h2>
+              <p class="cap">depth / spend</p>
+            </div>
+            <table class="levels">
+              <thead>
+                <tr>
+                  <th scope="col">Level</th>
+                  <th scope="col" class="num">Under the 12h high</th>
+                  <th scope="col" class="num">Spends</th>
+                </tr>
+              </thead>
+              <tbody id="levels"></tbody>
+            </table>
+            <p class="note">
+              Spends: the share of the treasury's SOL used at that level. Levels widen when the market is jumpy and
+              tighten when it is calm.
+            </p>
+          </div>
+
+          <div class="cell">
+            <div class="head">
+              <h2>Live from the bot</h2>
+              <p class="cap"><a id="raw-link" href="#" hidden>raw state &rarr;</a></p>
+            </div>
+            <p class="log-clock" id="log-clock">&nbsp;</p>
+            <ol class="log" id="log" aria-label="Latest trades and notes, oldest first"></ol>
+          </div>
+
+          <div class="cell">
+            <div class="head">
+              <h2>Treasury</h2>
+              <p class="cap">1 public wallet</p>
+            </div>
+            <dl class="kv">
+              <div>
+                <dt>SOL</dt>
+                <dd id="t-sol">0</dd>
+              </div>
+              <div>
+                <dt><span data-ticker>$talon</span></dt>
+                <dd><span id="t-tokens">0</span><span class="sub" id="t-tokens-value"></span></dd>
+              </div>
+              <div>
+                <dt>Fees in</dt>
+                <dd><span id="t-fees">0</span> SOL</dd>
+              </div>
+              <div>
+                <dt>Buys</dt>
+                <dd id="t-buys">0</dd>
+              </div>
+              <div>
+                <dt>Sells</dt>
+                <dd id="t-sells">0</dd>
+              </div>
+              <div>
+                <dt>Result</dt>
+                <dd><span id="t-result">0</span> SOL</dd>
+              </div>
+            </dl>
+            <p class="note">
+              Result: what the treasury is worth now, tokens at today's price, minus the fees that went in. It falls
+              when the price falls.
+            </p>
+            <p class="note" id="wallet" hidden></p>
+          </div>
+        </section>
+
+        <section id="how" aria-labelledby="how-title">
+          <div class="row">
+            <div class="cell">
+              <div class="head head-section">
+                <h2 id="how-title">How it works</h2>
+                <p class="cap">four steps, repeated</p>
+              </div>
+            </div>
+          </div>
+          <ol class="row row-four steps">
+            <li class="cell">
+              <span class="step-n">1</span>
+              <h3>Trades pay fees</h3>
+              <p>
+                Every buy and sell pays a creator fee. Most creators keep it. Here every fee goes to one public wallet:
+                the treasury.
+              </p>
+            </li>
+            <li class="cell">
+              <span class="step-n">2</span>
+              <h3>The bot waits</h3>
+              <p>
+                It tracks how far the price sits under its highest point of the last 12 hours. Near the high, it does
+                nothing.
+              </p>
+            </li>
+            <li class="cell">
+              <span class="step-n">3</span>
+              <h3>It buys the fall</h3>
+              <p>
+                Five buy levels sit under the high. Each one is deeper and spends more. If the price is still dropping
+                fast, the bot waits for it to slow, then buys in slices.
+              </p>
+            </li>
+            <li class="cell">
+              <span class="step-n">4</span>
+              <h3>It sells the climb, slowly</h3>
+              <p>
+                Only at a profit, only while others buy more than they sell, and only a small share of that buying.
+                The SOL goes back to the treasury for the next fall.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <section class="row row-hero" id="service" aria-labelledby="service-title">
+          <div class="cell">
+            <div class="head">
+              <h2 id="service-title">Run it on your token</h2>
+              <p class="cap" id="service-cap">not open yet</p>
+            </div>
+            <p class="body">
+              The same bot is built to work for other pump.fun tokens. Route your token's creator fees to the talon
+              wallet. The bot buys your token when it falls, and every trade shows on a public board.
+            </p>
+            <div class="actions">
+              <a class="button button-solid" href="add.html">Add your token</a>
+              <a class="textlink" href="tokens.html">See connected tokens</a>
+            </div>
+          </div>
+          <div class="cell">
+            <dl class="kv">
+              <div>
+                <dt>Tokens connected</dt>
+                <dd id="service-count">0</dd>
+              </div>
+              <div>
+                <dt>Your fees buy</dt>
+                <dd>your token only</dd>
+              </div>
+              <div>
+                <dt>Trades</dt>
+                <dd>public, per token</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <section class="row row-hero" id="self" aria-labelledby="self-title">
+          <div class="cell">
+            <div class="head">
+              <h2 id="self-title">Or run it yourself</h2>
+              <p class="cap">open source</p>
+            </div>
+            <p class="body">
+              The whole bot is public: the trading rules, the Claude strategist, the risk limits, the simulator and
+              this site. Run it on your own token, from your own wallet, with your own keys. Your fees never pass
+              through us.
+            </p>
+            <div class="actions">
+              <a class="button button-solid" href="https://github.com/tow3web3/talon" data-link="github" target="_blank" rel="noopener">Get the code</a>
+              <a class="textlink" href="https://github.com/tow3web3/talon#go-live" data-link="github-guide" target="_blank" rel="noopener">Setup guide</a>
+            </div>
+          </div>
+          <div class="cell">
+            <dl class="kv">
+              <div>
+                <dt>Wallet and keys</dt>
+                <dd>yours</dd>
+              </div>
+              <div>
+                <dt>Licence</dt>
+                <dd>MIT</dd>
+              </div>
+              <div>
+                <dt>Needs</dt>
+                <dd>Node 22, a Solana RPC</dd>
+              </div>
+              <div>
+                <dt>Tests</dt>
+                <dd>74</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <section class="row row-thirds" id="claude" aria-label="Claude">
+          <div class="cell">
+            <div class="head">
+              <h2>Claude sets the dials</h2>
+              <p class="cap">no keys, no orders</p>
+            </div>
+            <p class="body">
+              Every few minutes Claude reads about 600 live figures: price candles, who is buying and selling, how
+              this token's past dips played out, what the treasury holds, and its own earlier calls with what
+              happened after each. It then sets six dials, each inside fixed limits.
+            </p>
+            <p class="body">
+              Claude never places a trade. A fixed set of rules does that, and fixed risk limits sit in between: a
+              dial moves toward more risk one small step at a time, and in a sell-off buys never get bigger or
+              shallower than the default. If Claude goes quiet for 30 minutes, the dials return to their defaults.
+              When Claude is not connected, a built-in rulebook stands in and signs its own notes.
+            </p>
+          </div>
+
+          <div class="cell">
+            <div class="head">
+              <h2>Dials</h2>
+              <p class="cap" id="dials-cap">&nbsp;</p>
+            </div>
+            <dl class="kv" id="dials"></dl>
+          </div>
+
+          <div class="cell">
+            <div class="head">
+              <h2>Notes</h2>
+              <p class="cap">published as written</p>
+            </div>
+            <ol class="notes" id="notes"></ol>
+          </div>
+        </section>
+
+        <section class="row" aria-labelledby="record-title">
+          <div class="cell">
+            <div class="head">
+              <h2 id="record-title">Its calls, checked an hour later</h2>
+              <p class="cap">newest first</p>
+            </div>
+            <div class="table-wrap">
+              <table class="tokens record">
+                <thead>
+                  <tr>
+                    <th scope="col">Time</th>
+                    <th scope="col">Market read as</th>
+                    <th scope="col">Settings</th>
+                    <th scope="col" class="num">Price, 1h after</th>
+                    <th scope="col">The bot, in that hour</th>
+                  </tr>
+                </thead>
+                <tbody id="record"></tbody>
+              </table>
+            </div>
+            <p class="note note-wide">
+              Each time the strategist changes its reading or a dial, the call is written down. An hour later the
+              bot adds what the price did and what it traded. The strategist is shown this record at every review.
+            </p>
+          </div>
+        </section>
+
+        <section class="row row-halves" id="rules" aria-label="Rules and limits">
+          <div class="cell">
+            <div class="head">
+              <h2>Five rules</h2>
+              <p class="cap">commitments</p>
+            </div>
+            <ul class="list">
+              <li><strong>Fees go to the treasury, not to a developer.</strong> Every creator fee lands in one public wallet.</li>
+              <li><strong>SOL leaves the treasury for one reason:</strong> buying <span data-ticker>$talon</span>.</li>
+              <li>
+                <strong>No fake volume.</strong> The bot trades when there is a fall to buy or real buying to sell
+                into, never to pad the numbers.
+              </li>
+              <li><strong>Every sell is at a profit,</strong> and small next to the buying it is sold into.</li>
+              <li><strong>Nothing is hidden.</strong> The wallet, every trade and every note are public.</li>
+            </ul>
+          </div>
+
+          <div class="cell">
+            <div class="head">
+              <h2>What it cannot do</h2>
+              <p class="cap">read this first</p>
+            </div>
+            <ul class="list">
+              <li>
+                It has no live track record yet. In simulation it bought deeper falls than a buyback on a timer, but
+                both treasuries ended up worth about the same.
+              </li>
+              <li>It cannot stop a crash. The treasury is small next to the market.</li>
+              <li>No trading, no fees. If volume dries up, the bot has nothing to spend.</li>
+              <li>When the bot sells, another holder is buying. The profit goes back into buying, but it is still a sale.</li>
+              <li>
+                <span data-ticker>$talon</span> is a memecoin. Only put in what you can afford to lose. Nothing on
+                this page is financial advice.
+              </li>
+            </ul>
+          </div>
+        </section>
+      </main>
+
+      <footer class="row foot">
+        <p class="brand">
+          <img src="logo.svg" alt="talon" width="67" height="14" />
+        </p>
+        <p>An experiment in putting creator fees to work. Not an investment product.</p>
+        <p class="foot-links" id="footer-links"></p>
+      </footer>
+    </div>
+
+    <script src="sim.js"></script>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
