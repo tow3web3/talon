@@ -19,7 +19,6 @@ import {
   LAMPORTS_PER_SOL,
   PublicKey,
   TransactionMessage,
-  VersionedTransaction,
   type AddressLookupTableAccount,
   type Connection,
   type Keypair,
@@ -29,6 +28,9 @@ import BN from "bn.js";
 import bs58 from "bs58";
 import type { Execution } from "../core/types";
 import { UnknownOutcomeError, type Attempt, type Chain, type FeeRoute, type MarketState, type Run, type WalletChange } from "./chain";
+import { PUMP_LOOKUP_TABLE, explain, fitTransaction } from "./transaction";
+
+export { MAX_TRANSACTION_BYTES, PUMP_LOOKUP_TABLE, explain, fitTransaction } from "./transaction";
 
 export interface PumpOptions {
   connection: Connection;
@@ -47,10 +49,6 @@ export interface PumpOptions {
 const CONFIG_TTL_MS = 5 * 60_000;
 const MAX_UNITS = 1_400_000;
 const CONFIRM_TIMEOUT_MS = 150_000;
-/** pump.fun's address lookup table: the accounts its orders name most, at one byte each instead of 32. */
-export const PUMP_LOOKUP_TABLE = new PublicKey("7mFD2mUtRS65XstiSAvCJuYmdesZoQwCwRJhq1p3eRMe");
-/** The network refuses any transaction longer than this many bytes. */
-export const MAX_TRANSACTION_BYTES = 1232;
 const TOO_LONG = "the transaction names too many accounts to fit in one, even with pump.fun's address table";
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const asNumber = (value: BN | bigint) => Number(value.toString());
@@ -460,23 +458,6 @@ function poolPricing(state: Awaited<ReturnType<OnlinePumpAmmSdk["swapSolanaState
 }
 
 /**
- * Compiles a transaction that fits the network's size limit. Most orders fit as they are;
- * one that names too many accounts is shortened with the address table, when there is one.
- * Null when it cannot be made to fit.
- */
-export function fitTransaction(message: TransactionMessage, table: AddressLookupTableAccount | null): VersionedTransaction | null {
-  for (const tables of table ? [[], [table]] : [[]]) {
-    try {
-      const transaction = new VersionedTransaction(message.compileToV0Message(tables));
-      if (transaction.serialize().length <= MAX_TRANSACTION_BYTES) return transaction;
-    } catch {
-      // Too long to be written out at all.
-    }
-  }
-  return null;
-}
-
-/**
  * Sends and waits until the transaction is confirmed, has failed, or can no longer be
  * included. Throws `UnknownOutcomeError` only if none of the three could be established.
  */
@@ -507,11 +488,4 @@ export async function sendAndConfirm(connection: Connection, signature: string, 
     }
   }
   throw new UnknownOutcomeError(signature);
-}
-
-/** Turns a simulation failure into one readable line. */
-export function explain(err: unknown, logs: string[] | null | undefined): string {
-  const lines = logs ?? [];
-  const telling = [...lines].reverse().find((line) => /error|insufficient|exceed|failed/i.test(line) && !line.includes("consumed"));
-  return `${typeof err === "string" ? err : JSON.stringify(err)}${telling ? ` (${telling.replace(/^Program log: /, "")})` : ""}`;
 }

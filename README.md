@@ -229,7 +229,7 @@ faster than real time, with the website on top.
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 93 tests. |
+| `npm test` | The 100 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -263,12 +263,15 @@ The simplest way to make it the creator is to create the token from it: step 3.
    one is rate-limited and drops transactions. The bot makes one request per price reading,
    about 520,000 a month at the default five seconds, plus a handful per order.
 3. **Point the creator fees at the wallet.** For a new token, create it from the wallet: see
-   [Create the token](#create-the-token) below. For a token that already exists, open its
-   creator fee sharing on pump.fun and give the bot's wallet 100%. pump.fun accepts one
-   change to that split and then locks it: a second one is refused with "sharing config
-   can only be updated once". Read the address back character by character before you
-   confirm. `npm run check` then prints the share that reaches the wallet and whether the
-   split is locked.
+   [Create the token](#create-the-token) below. For a token that already exists, use the
+   site's "add your token" page: paste the token's address and the bot wallet's public
+   address, connect the wallet that created the token, and sign the one transaction the
+   page prepares. It gives the bot's wallet 100% of the creator fees. No key is typed
+   anywhere: the page builds the transaction, has the network simulate it, and hands it to
+   your wallet. pump.fun accepts one change to that split and then locks it: a second one
+   is refused with "sharing config can only be updated once". Read the address back
+   character by character before you sign. `npm run check` then prints the share that
+   reaches the wallet and whether the split is locked.
 4. **Fill in `bot/.env`:** `MODE=live`, `TOKEN_MINT`, `RPC_URL`, `KEYPAIR_PATH=keys/talon.json`.
 5. **Check.** `npm run check` reads the chain and prints the market, what the wallet holds and
    who receives the creator fees. It prices a small order and, if the wallet holds a little
@@ -367,6 +370,14 @@ Read this before you trust it with money.
   its warm-up, and placed no order: there was no dip to buy.
 - **A fee split can be set once** (same day). On the test token, a first change to the
   split went through and locked it. The second was refused by pump.fun's program.
+- **Routed from the site's page** (same day). A second throwaway token was created from
+  another wallet. The "add your token" page read it from the chain, prepared one
+  transaction of 944 bytes, and a stand-in for a browser wallet signed it with that
+  wallet's key. It confirmed, the page read the result back as 100% to the bot's wallet,
+  locked, and `npm run check` said the same. It cost the creator 0.0030 SOL. The page has
+  not been driven with a real wallet extension yet: its wallet code follows the Wallet
+  Standard and Phantom's documentation. The same plan was checked by simulation on six
+  graduated tokens.
 - **What real orders cost on top of the trade.** The first buy of a token pays about
   0.0015 SOL of one-time deposits (a token account and a pump.fun volume account), and the
   books count them in that first lot's cost. The first fee collection as a creator pays
@@ -389,8 +400,9 @@ Read this before you trust it with money.
   0.05 SOL order three seconds earlier, on its default settings. That order of events is
   fixed: see "The strategist goes first" above. It is one hour on one token, not a record.
 - **One token per process.** Running it for several tokens needs per-token accounting
-  (ideally one wallet per token), which does not exist yet. The site's Tokens and
-  Add-your-token pages are the front end only.
+  (ideally one wallet per token), which does not exist yet. The site's Tokens page is the
+  front end only. Its Add-your-token page really routes a token's fees, to the wallet of a
+  bot you run yourself: there is no hosted service behind it.
 - **No proof of an edge.** See the table at the top: better-timed buys, slightly shallower
   falls, about the same treasury and the same price a week later. The simulator is a toy.
   A rehearsal on a real token is the next real evidence.
@@ -401,13 +413,20 @@ Read this before you trust it with money.
 the page for creators who want the bot on their token. The board reads the bot's API and
 falls back to a built-in demo, the same engine compiled for the browser, when no bot answers.
 
+The "add your token" page reads a pump.fun token straight from Solana and routes its creator
+fees to a bot's wallet, in one transaction the creator signs in their own browser wallet.
+It runs entirely in the visitor's browser. Its logic is `bot/src/live/route.ts`, the same
+code the tests cover, compiled into `web/route.js`. It reads the chain through `rpcUrl` in
+`web/config.js` when one is set, and through a public endpoint otherwise. It never offers
+this site's own wallet for somebody else's token unless `serviceOpen` is set.
+
 Everything that changes at launch is in [`web/config.js`](web/config.js): ticker, contract
-address, wallet, API address and links. No rebuild is needed after editing it. The page for
-other creators stays closed until `serviceOpen` is set there.
+address, wallet, API address and links. No rebuild is needed after editing it.
 
 ```sh
 cd web && npm install && npm run build   # after changing anything under web/src/
 cd bot && npm run build:web              # after changing the engine or the simulator
+cd bot && npm run build:route            # after changing the fee routing
 ```
 
 Deploy `web/` to any static host.
@@ -418,10 +437,10 @@ Deploy `web/` to any static host.
 bot/
   src/core/      the engine, its parameters, the loop that ties everything together
   src/brain/     the strategist: signals, ledger, Claude, risk limits, rulebook
-  src/live/      pump.fun execution, token creation, wallet, saved state, preflight check
+  src/live/      pump.fun execution, token creation, fee routing, wallet, saved state, preflight check
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          93 tests
+  test/          100 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
 docs/            how the strategist works, and how to host the bot
@@ -435,7 +454,8 @@ cd bot && npm test && npm run typecheck
 
 The tests hold the bot to its promises: no sell at a loss, no buy without a dip, SOL only
 ever spent on the token, hard caps respected, a failed or unreadable transaction never
-counted as a trade, the risk limits overriding a reckless strategist, the same seed
+counted as a trade, a fee split never offered to a wallet that cannot change it or after
+its one change is spent, the risk limits overriding a reckless strategist, the same seed
 replaying the same run exactly.
 
 ## Before you run it on a real token

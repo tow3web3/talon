@@ -19,7 +19,8 @@
     "figure": "tsx src/figure.ts",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "build:web": "esbuild src/browser.ts --bundle --format=iife --global-name=TalonSim --target=es2020 --minify --outfile=../web/sim.js"
+    "build:web": "esbuild src/browser.ts --bundle --format=iife --global-name=TalonSim --target=es2020 --minify --outfile=../web/sim.js",
+    "build:route": "esbuild src/route-browser.ts --bundle --format=iife --global-name=TalonRoute --platform=browser --target=es2020 --minify --legal-comments=none --inject:src/browser-shim.ts --define:global=globalThis --outfile=../web/route.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",

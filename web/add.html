@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>talon: put the bot on your token</title>
-    <meta name="description" content="Route your token's creator fees to the talon wallet and the bot buys your token when it falls." />
+    <meta name="description" content="Point your pump.fun token's creator fees at a bot's wallet with one transaction signed in your own wallet. The bot buys your token when it falls." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="talon: put the bot on your token" />
-    <meta property="og:description" content="Route your token's creator fees to the talon wallet and the bot buys your token when it falls." />
+    <meta property="og:description" content="Point your pump.fun token's creator fees at a bot's wallet with one transaction signed in your own wallet. The bot buys your token when it falls." />
     <meta property="og:image" content="https://talon.markets/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#0c0c0c" />
@@ -45,27 +45,28 @@
           <div class="cell hero hero-page">
             <h1>Put the bot on your token</h1>
             <p class="lede">
-              Route your token's creator fees to the talon wallet. An AI-guided bot uses them to buy your token
-              when it falls, sells a little on the way back up, and shows every trade on a public board.
+              Point your pump.fun token's creator fees at a bot's wallet with one transaction, signed in your
+              own wallet. The bot uses them to buy your token when it falls, sells a little on the way back up,
+              and shows every trade on a public board.
             </p>
           </div>
           <div class="cell">
             <div class="head">
-              <h2>Service</h2>
-              <p class="cap" id="service-cap">not open yet</p>
+              <h2>Who runs the bot</h2>
+              <p class="cap">two ways</p>
             </div>
             <dl class="kv">
               <div>
+                <dt>You, with the open code</dt>
+                <dd>works today</dd>
+              </div>
+              <div>
+                <dt>talon, as a service</dt>
+                <dd id="service-cap">not open yet</dd>
+              </div>
+              <div>
                 <dt>Works with</dt>
                 <dd>pump.fun tokens</dd>
-              </div>
-              <div>
-                <dt>Your fees buy</dt>
-                <dd>your token only</dd>
-              </div>
-              <div>
-                <dt>Trades</dt>
-                <dd>public, per token</dd>
               </div>
               <div>
                 <dt>Tokens connected</dt>
@@ -75,70 +76,151 @@
           </div>
         </section>
 
-        <ol class="row row-thirds steps steps-wide">
-          <li class="cell">
-            <span class="step-n">1</span>
-            <h2>Check your token</h2>
-            <p>Paste your token's address to see what the bot would have to work with.</p>
-            <form class="check" id="check" novalidate>
-              <label for="mint">Token address</label>
-              <div class="check-row">
-                <input id="mint" name="mint" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="mint address" />
-                <button class="button" type="submit">Check</button>
-              </div>
-              <p class="check-message" id="check-message" role="status" aria-live="polite"></p>
-            </form>
-            <dl class="kv" id="check-result" hidden>
-              <div>
-                <dt>Token</dt>
-                <dd id="r-name"></dd>
-              </div>
-              <div>
-                <dt>SOL in the pool</dt>
-                <dd id="r-liquidity"></dd>
-              </div>
-              <div>
-                <dt>Volume, 24h</dt>
-                <dd id="r-volume"></dd>
-              </div>
-              <div>
-                <dt>Fees a day at 0.5%</dt>
-                <dd id="r-fees"></dd>
-              </div>
-            </dl>
-            <p class="note" id="check-note" hidden>
-              Figures from DexScreener. The fee estimate assumes a 0.5% creator fee on that volume. Your real rate
-              depends on your token's fee tier.
-            </p>
-          </li>
-
-          <li class="cell">
-            <span class="step-n">2</span>
-            <h2>Route your creator fees</h2>
-            <p>
-              In your launchpad's creator fee settings, set the wallet below as the wallet that receives your
-              token's creator fees.
-            </p>
-            <button class="address" id="wallet" type="button" disabled>
-              <span class="address-label">wallet</span>
-              <span class="address-value" id="wallet-value">published when the service opens</span>
-            </button>
-            <p class="note" id="wallet-note">
-              Do not route fees anywhere yet. The address will appear here once the live bot is running.
-            </p>
-          </li>
-
-          <li class="cell">
-            <span class="step-n">3</span>
-            <h2>Tell us</h2>
-            <p>
-              Send us your token's address. The bot starts trading it, and its board appears on the
-              <a href="tokens.html">tokens page</a>.
-            </p>
-            <div class="actions">
-              <a class="button button-solid" id="contact" href="#" hidden>Send your token</a>
+        <ol class="steps steps-tool">
+          <li class="row row-step">
+            <div class="cell">
+              <span class="step-n">1</span>
+              <h2>Check your token</h2>
+              <p>
+                Paste its address. This page reads it straight from Solana: who collects its creator fees today,
+                and whether that can still be changed.
+              </p>
             </div>
-            <p class="note" id="contact-note">Requests are not open yet.</p>
+            <div class="cell">
+              <form class="check" id="check" novalidate>
+                <label for="mint">Token address</label>
+                <div class="check-row">
+                  <input id="mint" name="mint" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="mint address" />
+                  <button class="button" type="submit">Check</button>
+                </div>
+                <p class="check-message" id="check-message" role="status" aria-live="polite"></p>
+              </form>
+              <dl class="kv kv-long" id="check-result" hidden>
+                <div data-market>
+                  <dt>Token</dt>
+                  <dd id="r-name"></dd>
+                </div>
+                <div>
+                  <dt>Trades on</dt>
+                  <dd id="r-phase"></dd>
+                </div>
+                <div>
+                  <dt>Creator fees go to</dt>
+                  <dd id="r-paid"></dd>
+                </div>
+                <div>
+                  <dt>Routing</dt>
+                  <dd id="r-routing"></dd>
+                </div>
+                <div data-market>
+                  <dt>SOL in the pool</dt>
+                  <dd id="r-liquidity"></dd>
+                </div>
+                <div data-market>
+                  <dt>Volume, 24h</dt>
+                  <dd id="r-volume"></dd>
+                </div>
+                <div data-market>
+                  <dt>Fees a day at 0.5%</dt>
+                  <dd id="r-fees"></dd>
+                </div>
+              </dl>
+              <p class="note" id="check-note" hidden></p>
+            </div>
+          </li>
+
+          <li class="row row-step">
+            <div class="cell">
+              <span class="step-n">2</span>
+              <h2>Route its creator fees</h2>
+              <p>
+                One transaction sends 100% of the token's creator fees to the bot's wallet. You approve it in
+                your own wallet. No key is typed on this page, and the page never asks for one.
+              </p>
+              <p>
+                pump.fun accepts one change of fee split per token, then locks it for good. Read the receiving
+                address character by character before you sign.
+              </p>
+            </div>
+            <div class="cell">
+              <div class="check" id="route">
+                <label for="to">Wallet that will receive the fees</label>
+                <input id="to" name="to" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="public address of the bot's wallet" />
+                <p class="field-note" id="to-note">
+                  The public address of the wallet your bot runs on. <code>npm run keygen</code> prints it.
+                </p>
+
+                <p class="field-label" id="signer-label">Wallet that signs</p>
+                <div class="wallets" id="wallets" role="group" aria-labelledby="signer-label"></div>
+                <p class="field-note" id="signer-note">It has to be the wallet that created the token.</p>
+
+                <div class="plan" id="plan" hidden>
+                  <h3>What you will sign</h3>
+                  <ol class="plan-steps" id="plan-steps"></ol>
+                  <dl class="kv">
+                    <div>
+                      <dt>Network cost</dt>
+                      <dd id="plan-cost"></dd>
+                    </div>
+                  </dl>
+                  <p class="warn" id="plan-warning" hidden></p>
+                  <label class="confirm" for="confirm">
+                    <input id="confirm" type="checkbox" />
+                    <span>
+                      I have read the receiving address character by character. I understand this can be done
+                      once and cannot be undone.
+                    </span>
+                  </label>
+                  <div class="actions">
+                    <button class="button button-solid" id="sign" type="button" disabled>Sign in your wallet</button>
+                  </div>
+                </div>
+
+                <p class="check-message" id="route-message" role="status" aria-live="polite"></p>
+
+                <dl class="kv kv-long" id="route-result" hidden>
+                  <div>
+                    <dt>Creator fees now go to</dt>
+                    <dd id="done-to"></dd>
+                  </div>
+                  <div>
+                    <dt>Split</dt>
+                    <dd id="done-split"></dd>
+                  </div>
+                  <div>
+                    <dt>Transaction</dt>
+                    <dd><a id="done-link" href="#" target="_blank" rel="noopener">view on Solscan</a></dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+          </li>
+
+          <li class="row row-step">
+            <div class="cell">
+              <span class="step-n">3</span>
+              <h2>Start the bot</h2>
+              <p>
+                Routed fees do nothing on their own. A bot has to be running on the wallet that receives them.
+              </p>
+            </div>
+            <div class="cell">
+              <ul class="list">
+                <li>
+                  <strong>If you run it yourself.</strong> Set <code>TOKEN_MINT</code> to your token's address
+                  and run <code>npm run check</code>. It prints the share of the fees that reaches your wallet
+                  and whether the split is locked. Then follow the
+                  <a href="https://github.com/tow3web3/talon#go-live" data-link="github-guide" target="_blank" rel="noopener">go-live steps</a>.
+                </li>
+                <li>
+                  <strong>If talon runs it for you.</strong>
+                  <span id="contact-note">The hosted service is not open yet.</span>
+                  <span class="actions" id="contact-actions" hidden>
+                    <a class="button button-solid" id="contact" href="#">Send your token</a>
+                  </span>
+                </li>
+              </ul>
+            </div>
           </li>
         </ol>
 
@@ -170,16 +252,19 @@
                 <a href="https://github.com/tow3web3/talon" data-link="github" target="_blank" rel="noopener">get the code</a>.
               </li>
               <li>
-                <strong>It can be a one-way decision.</strong> At the time of writing, pump.fun lets a token change
-                its creator fee wallet only once, then locks it. Check the current rules before you route anything.
+                <strong>Routing is a one-way decision.</strong> pump.fun accepts one change to a token's fee
+                split, then locks it. We tried a second change on a test token and it was refused. The wallet
+                you route to receives the fees for good.
               </li>
               <li>
-                <strong>The wallet is ours, not yours.</strong> Fees you route are spent by the bot under the rules
-                on this site. You cannot withdraw them.
+                <strong>With the hosted service, the wallet is ours.</strong> Fees routed to it are spent by the
+                bot under the rules on this site, and you cannot withdraw them. Run the bot yourself and the
+                wallet stays yours.
               </li>
               <li>
-                <strong>There is no live track record yet.</strong> In simulation the bot bought deeper falls than
-                a buyback on a timer, but both treasuries ended up worth about the same.
+                <strong>There is no live track record yet.</strong> The bot's orders have been tested with real
+                money, in small amounts. Its strategy has only been through simulated markets: there it bought
+                deeper falls than a buyback on a timer, but both treasuries ended up worth about the same.
               </li>
               <li>It cannot stop a crash, and with no trading there are no fees to spend.</li>
               <li>When the bot sells, one of your holders is buying. The profit goes back into buying, but it is still a sale.</li>
