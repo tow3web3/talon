@@ -318,11 +318,14 @@ Read this before you trust it with money.
 - **Never done: creating a token for real.** `npm run launch -- --send` has not been run,
   and neither has its upload to Pinata, which is written from Pinata's documentation and
   tested with a stand-in.
-- **Never run: the fee-sharing route.** Collecting fees through a pump.fun sharing config is
-  written from the SDK documentation and has not been simulated.
-- **Never run: a real Claude call.** The Claude strategist, its request and the handling of
-  every kind of bad reply are covered by tests with a stand-in client. It has not been run
-  against the API yet, so nothing is known about how well it tunes a real market.
+- **Checked on mainnet by simulation: the fee-sharing route** (23 December 2026). On two
+  tokens whose creator fees go through a pump.fun sharing config, with the fee recipient's
+  address standing in for the wallet, the bot recognised the route, read the fees waiting,
+  and the network accepted their collection. Nothing was sent.
+- **Run once: a real Claude call** (23 December 2026). One review of a simulated market
+  came back valid in about two seconds: 8,900 tokens in, 200 out, about $0.04. That is
+  about $11 a day at one review every five minutes. Nothing is known yet about how well it
+  tunes a real market.
 - **One token per process.** Running it for several tokens needs per-token accounting
   (ideally one wallet per token), which does not exist yet. The site's Tokens and
   Add-your-token pages are the front end only.

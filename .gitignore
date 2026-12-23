@@ -16,6 +16,7 @@ bot/data/
 .cursor/
 .playwright-mcp/
 
-# This project's own launch: its settings and working images
+# This project's own launch: its settings, working images and its own server
 bot/launch.json
 GPT Images/
+deploy/vm/
