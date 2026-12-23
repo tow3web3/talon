@@ -381,7 +381,7 @@ export class PumpChain implements Chain {
     transaction.sign([this.signer]);
     // The signature is known before anything is sent, so the transaction can always be traced.
     const signature = bs58.encode(Buffer.from(transaction.signatures[0]!));
-    const landed = await this.sendAndConfirm(signature, transaction.serialize(), lastValidBlockHeight);
+    const landed = await sendAndConfirm(this.connection, signature, transaction.serialize(), lastValidBlockHeight);
     if (landed.error) return { quote, change: null, error: landed.error };
 
     this.minSlot = Math.max(this.minSlot, landed.slot);
@@ -396,39 +396,6 @@ export class PumpChain implements Chain {
       }
     }
     throw new UnknownOutcomeError(signature, "It went through, but what it did to the wallet could not be read");
-  }
-
-  /**
-   * Sends and waits until the transaction is confirmed, has failed, or can no longer be
-   * included. Throws `UnknownOutcomeError` only if none of the three could be established.
-   */
-  private async sendAndConfirm(signature: string, raw: Uint8Array, lastValidBlockHeight: number): Promise<{ slot: number; error?: string }> {
-    // A send that errors proves nothing: the node may have taken the transaction anyway. Only the chain can say.
-    const send = () => this.connection.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 0 }).catch(() => {});
-    await send();
-    const deadline = Date.now() + CONFIRM_TIMEOUT_MS;
-    let resentAt = Date.now();
-
-    while (Date.now() < deadline) {
-      await sleep(700);
-      try {
-        let status = (await this.connection.getSignatureStatuses([signature])).value[0];
-        if (!status && (await this.connection.getBlockHeight("confirmed")) > lastValidBlockHeight) {
-          // Past its last valid block. One look through history in case it landed in the final blocks.
-          status = (await this.connection.getSignatureStatuses([signature], { searchTransactionHistory: true })).value[0];
-          if (!status) return { slot: 0, error: "the network did not include the transaction in time (nothing was spent)" };
-        }
-        if (status?.err) return { slot: status.slot, error: `the transaction failed on-chain: ${JSON.stringify(status.err)}` };
-        if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return { slot: status.slot };
-        if (Date.now() - resentAt > 2000) {
-          resentAt = Date.now();
-          await send();
-        }
-      } catch {
-        // A dropped request says nothing about the transaction: keep asking.
-      }
-    }
-    throw new UnknownOutcomeError(signature);
   }
 
   /** The wallet's exact change from a confirmed transaction's own record. */
@@ -468,8 +435,41 @@ function poolPricing(state: Awaited<ReturnType<OnlinePumpAmmSdk["swapSolanaState
   };
 }
 
+/**
+ * Sends and waits until the transaction is confirmed, has failed, or can no longer be
+ * included. Throws `UnknownOutcomeError` only if none of the three could be established.
+ */
+export async function sendAndConfirm(connection: Connection, signature: string, raw: Uint8Array, lastValidBlockHeight: number): Promise<{ slot: number; error?: string }> {
+  // A send that errors proves nothing: the node may have taken the transaction anyway. Only the chain can say.
+  const send = () => connection.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 0 }).catch(() => {});
+  await send();
+  const deadline = Date.now() + CONFIRM_TIMEOUT_MS;
+  let resentAt = Date.now();
+
+  while (Date.now() < deadline) {
+    await sleep(700);
+    try {
+      let status = (await connection.getSignatureStatuses([signature])).value[0];
+      if (!status && (await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) {
+        // Past its last valid block. One look through history in case it landed in the final blocks.
+        status = (await connection.getSignatureStatuses([signature], { searchTransactionHistory: true })).value[0];
+        if (!status) return { slot: 0, error: "the network did not include the transaction in time (nothing was spent)" };
+      }
+      if (status?.err) return { slot: status.slot, error: `the transaction failed on-chain: ${JSON.stringify(status.err)}` };
+      if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return { slot: status.slot };
+      if (Date.now() - resentAt > 2000) {
+        resentAt = Date.now();
+        await send();
+      }
+    } catch {
+      // A dropped request says nothing about the transaction: keep asking.
+    }
+  }
+  throw new UnknownOutcomeError(signature);
+}
+
 /** Turns a simulation failure into one readable line. */
-function explain(err: unknown, logs: string[] | null | undefined): string {
+export function explain(err: unknown, logs: string[] | null | undefined): string {
   const lines = logs ?? [];
   const telling = [...lines].reverse().find((line) => /error|insufficient|exceed|failed/i.test(line) && !line.includes("consumed"));
   return `${typeof err === "string" ? err : JSON.stringify(err)}${telling ? ` (${telling.replace(/^Program log: /, "")})` : ""}`;

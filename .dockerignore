@@ -1,0 +1,16 @@
+# Nothing private goes into the image.
+.git
+.github
+**/node_modules
+**/.env
+**/.env.*
+bot/keys
+bot/data
+bot/launch.json
+bot/test
+.vercel
+web/.vercel
+.cursor
+.playwright-mcp
+GPT Images
+docs

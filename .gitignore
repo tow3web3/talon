@@ -15,3 +15,7 @@ bot/data/
 .vercel/
 .cursor/
 .playwright-mcp/
+
+# This project's own launch: its settings and working images
+bot/launch.json
+GPT Images/

@@ -1,0 +1,49 @@
+# talon on a server: the bot, and Caddy in front of it so its read-only API has an https
+# address the website can read. Start it with deploy/up.sh. The guide is docs/hosting.md.
+services:
+  bot:
+    build:
+      context: ..
+    restart: unless-stopped
+    # Runs as whoever owns the files on the server, so the key file stays private to them.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    env_file: ../bot/.env
+    environment:
+      PORT: "8787"
+    volumes:
+      - ../bot/keys:/app/bot/keys:ro
+      - ../bot/data:/app/bot/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Time to save its books when asked to stop.
+    stop_grace_period: 30s
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - bot
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      API_DOMAIN: "${API_DOMAIN:?Set API_DOMAIN to the address the API is served at, for example api.example.com}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:

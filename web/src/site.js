@@ -4,8 +4,8 @@ export const config = window.TALON ?? {};
 export const ticker = config.ticker || "$talon";
 export const tokens = Array.isArray(config.tokens) ? config.tokens.filter((t) => t && t.mint) : [];
 export const contact = config.links?.contact || "";
-/** The service is open once there is a wallet to route fees to and a way to reach the team. */
-export const serviceOpen = Boolean(config.wallet && contact);
+/** Open only when switched on in the config, with a wallet to route fees to and a way to reach the team. */
+export const serviceOpen = Boolean(config.serviceOpen && config.wallet && contact);
 
 export const $ = (id) => document.getElementById(id);
 

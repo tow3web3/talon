@@ -12,7 +12,8 @@ initSite();
 setText("service-cap", serviceOpen ? "open" : "not open yet");
 setText("service-count", String(tokens.length));
 
-if (config.wallet) {
+// The address is only shown as a place to send fees once the service is open.
+if (serviceOpen) {
   const button = $("wallet");
   const value = $("wallet-value");
   button.disabled = false;

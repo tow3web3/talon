@@ -14,6 +14,7 @@
     "live": "MODE=live tsx src/main.ts",
     "check": "tsx src/live/check.ts",
     "keygen": "tsx src/live/keygen.ts",
+    "launch": "tsx src/live/launch.ts",
     "compare": "tsx src/compare.ts",
     "figure": "tsx src/figure.ts",
     "test": "tsx --test test/*.test.ts",

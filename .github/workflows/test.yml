@@ -24,3 +24,32 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  # The server setup (Docker image, Caddy, start script) is built and started for real,
+  # in simulation mode, and its API is read over https the way the website reads it.
+  hosting:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start the server setup in simulation mode
+        run: |
+          printf 'MODE=sim\nSIM_PREWARM_HOURS=2\n' > bot/.env
+          API_DOMAIN=localhost deploy/up.sh
+      - name: The API answers over https
+        run: |
+          for attempt in $(seq 1 40); do
+            if curl -fsSk https://localhost/api/state -o state.json; then break; fi
+            sleep 3
+          done
+          node -e "const s = require('./state.json'); if (s.mode !== 'sim' || !Array.isArray(s.series) || !s.series.length) process.exit(1); console.log('mode', s.mode, 'with', s.series.length, 'price points')"
+      - name: The live stream passes through
+        run: |
+          curl -sSkN --max-time 8 https://localhost/api/stream > stream.txt || true
+          grep -q '^event: snapshot' stream.txt
+      - name: The bot runs as the calling user, without extra privileges
+        run: |
+          test "$(docker compose -f deploy/docker-compose.yml exec -T bot id -u)" = "$(id -u)"
+          docker compose -f deploy/docker-compose.yml exec -T bot sh -c 'test ! -e /app/bot/.env && test -z "$(ls -A /app/bot/keys)"'
+      - name: Show the logs if anything failed
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml logs --tail 100

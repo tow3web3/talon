@@ -1,0 +1,11 @@
+{
+  "name": "My token",
+  "symbol": "TOKEN",
+  "description": "One or two sentences about the token.",
+  "image": "token.png",
+  "website": "",
+  "twitter": "",
+  "telegram": "",
+  "firstBuySol": 0,
+  "addressEnding": "pump"
+}

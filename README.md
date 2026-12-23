@@ -214,7 +214,8 @@ faster than real time, with the website on top.
 | `npm run live` | pump.fun on mainnet. A rehearsal unless `LIVE_SEND=1` (see [Go live](#go-live)). |
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
-| `npm test` | The 74 tests. |
+| `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
+| `npm test` | The 85 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -239,24 +240,53 @@ graduates and on its PumpSwap pool after. It uses pump.fun's own SDK (`@pump-fun
 
 The wallet only earns the token's creator fees if it is the token's creator, or is listed in
 the token's pump.fun fee-sharing setup. Otherwise the bot can only trade SOL sent to it.
+The simplest way to make it the creator is to create the token from it: step 3.
 
 1. **Create the wallet.** `npm run keygen` writes `bot/keys/talon.json` and prints the public
    address. Back the file up offline. Whoever holds it controls the wallet. Never paste its
    contents anywhere, and never commit it (`bot/keys/` is git-ignored).
 2. **Get an RPC endpoint.** A dedicated Solana mainnet endpoint from any provider. The public
    one is rate-limited and drops transactions.
-3. **Fill in `bot/.env`:** `MODE=live`, `TOKEN_MINT`, `RPC_URL`, `KEYPAIR_PATH=keys/talon.json`.
-4. **Check.** `npm run check` reads the chain and prints the market, what the wallet holds and
+3. **Create the token from the wallet.** See [Create the token](#create-the-token) below.
+   Skip this if the token already exists and its fees reach the wallet.
+4. **Fill in `bot/.env`:** `MODE=live`, `TOKEN_MINT`, `RPC_URL`, `KEYPAIR_PATH=keys/talon.json`.
+5. **Check.** `npm run check` reads the chain and prints the market, what the wallet holds and
    who receives the creator fees. It prices a small order and, if the wallet holds a little
    SOL, simulates a buy, the matching sell and a fee collection. Nothing is signed or sent.
-5. **Rehearse.** `npm run live` without `LIVE_SEND`. Real prices, every transaction built and
+6. **Rehearse.** `npm run live` without `LIVE_SEND`. Real prices, every transaction built and
    simulated, pretend money. The site shows it as a practice run. Let it run through a dip.
-6. **Arm it, small.** Put about 0.1 SOL in the wallet for network fees, then start with
+7. **Arm it, small.** Put about 0.1 SOL in the wallet for network fees, then start with
    `LIVE_SEND=1` and low limits, for example `MAX_ORDER_SOL=0.05` and `MAX_DAILY_BUY_SOL=0.2`.
    Watch the first buy, the first sell and the first fee collection on a block explorer
    (every trade on the site links to its transaction). Raise the limits only after that.
-7. **Publish.** Run the bot on a machine that stays up, put its public address in `apiUrl`
-   in `web/config.js` together with `contract` and `wallet`, and deploy the site.
+8. **Publish.** Run the bot on a machine that stays up: [docs/hosting.md](docs/hosting.md)
+   sets up a server with `https` in a few commands. Put its address in `apiUrl` in
+   `web/config.js` together with `contract` and `wallet`, and deploy the site.
+
+### Create the token
+
+`npm run launch` creates the token on pump.fun from the bot's wallet, so the wallet is the
+token's creator from the first trade on.
+
+1. **Describe it.** Copy `bot/launch.example.json` to `bot/launch.json`: name, symbol,
+   description, picture, links, and an optional first buy made in the same transaction as
+   the creation.
+2. **Give the picture somewhere to live.** The picture and description are stored on IPFS
+   through [Pinata](https://pinata.cloud), as pump.fun's own app does. Put a Pinata key in
+   `bot/.env` as `PINATA_JWT` (a free account is enough), or a ready-made `metadataUri` in
+   `launch.json`.
+3. **Dry run.** `npm run launch` finds a token address ending in `pump` (a few minutes,
+   once), checks the settings and simulates the creation on the network. Nothing is
+   uploaded, signed or sent. It lists what is still missing.
+4. **Create.** `npm run launch -- --send` uploads, creates the token, confirms that the
+   wallet collects the creator fees, and writes `TOKEN_MINT` to `bot/.env`. It costs under
+   0.01 SOL in network rent and fees, plus the first buy if there is one.
+
+A token's name, picture, description and links can never be changed once it exists. Read
+the dry run before you send.
+
+Keep the wallet's address and the token's address to yourself until the token exists.
+Anyone who knows them can watch for the creation and buy in its first second.
 
 What keeps it safe:
 
@@ -281,9 +311,13 @@ Read this before you trust it with money.
 
 - **Checked on mainnet by simulation** (22 December 2026): buying and selling on a bonding
   curve and on a PumpSwap pool, and collecting creator fees as a token's creator. The network
-  accepted every transaction the bot built. Nothing was sent.
+  accepted every transaction the bot built. Nothing was sent. Creating a token from the
+  wallet, with and without a first buy, was checked the same way the next day.
 - **Never done: a real transaction.** Sending, confirming and reading back a trade has only
-  run against a scripted chain in the tests. The first real order is step 6 above.
+  run against a scripted chain in the tests. The first real order is step 7 above.
+- **Never done: creating a token for real.** `npm run launch -- --send` has not been run,
+  and neither has its upload to Pinata, which is written from Pinata's documentation and
+  tested with a stand-in.
 - **Never run: the fee-sharing route.** Collecting fees through a pump.fun sharing config is
   written from the SDK documentation and has not been simulated.
 - **Never run: a real Claude call.** The Claude strategist, its request and the handling of
@@ -302,7 +336,8 @@ the page for creators who want the bot on their token. The board reads the bot's
 falls back to a built-in demo, the same engine compiled for the browser, when no bot answers.
 
 Everything that changes at launch is in [`web/config.js`](web/config.js): ticker, contract
-address, wallet, API address and links. No rebuild is needed after editing it.
+address, wallet, API address and links. No rebuild is needed after editing it. The page for
+other creators stays closed until `serviceOpen` is set there.
 
 ```sh
 cd web && npm install && npm run build   # after changing anything under web/src/
@@ -317,12 +352,13 @@ Deploy `web/` to any static host.
 bot/
   src/core/      the engine, its parameters, the loop that ties everything together
   src/brain/     the strategist: signals, ledger, Claude, risk limits, rulebook
-  src/live/      pump.fun execution, wallet, saved state, preflight check
+  src/live/      pump.fun execution, token creation, wallet, saved state, preflight check
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          74 tests
+  test/          85 tests
 web/             the site
-docs/            how the strategist works, in full
+deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
+docs/            how the strategist works, and how to host the bot
 ```
 
 ## Tests

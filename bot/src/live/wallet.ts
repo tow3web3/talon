@@ -24,12 +24,17 @@ export function loadKeypair(path: string): Keypair {
   return Keypair.fromSecretKey(Uint8Array.from(bytes as number[]));
 }
 
-/** Creates a new wallet key file, readable only by its owner. Never overwrites one. Returns the public address. */
-export function createKeypair(path: string): string {
+/** Writes a key file readable only by its owner. Never overwrites one. */
+export function saveKeypair(path: string, keypair: Keypair): void {
   if (existsSync(path)) throw new Error(`${path} already exists. It was left untouched.`);
-  const keypair = Keypair.generate();
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   writeFileSync(path, JSON.stringify(Array.from(keypair.secretKey)), { mode: 0o600, flag: "wx" });
   chmodSync(path, 0o600);
+}
+
+/** Creates a new wallet key file. Returns the public address. */
+export function createKeypair(path: string): string {
+  const keypair = Keypair.generate();
+  saveKeypair(path, keypair);
   return keypair.publicKey.toBase58();
 }

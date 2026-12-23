@@ -6,10 +6,14 @@ window.TALON = {
   // This site's own token: its mint address. Leave empty until the token is live.
   contract: "",
 
-  // The public wallet that receives creator fees and does all the trading.
-  // It is shown on the "Add your token" page as the wallet to route fees to.
-  // Leave it empty until the live bot is running: an address here opens the service.
+  // The public wallet that receives creator fees and does all the trading. Shown on the home
+  // page with a link to its history. Leave it empty until the token is live.
   wallet: "",
+
+  // Opens "Add your token": the wallet above is then shown as the address other creators route
+  // their fees to. Keep it false until you really run the bot on other people's tokens. It also
+  // needs `wallet` and `links.contact`.
+  serviceOpen: false,
 
   // Where the bot's public API is served, e.g. "https://api.example.com".
   // Empty means "same address as this page". If nothing answers, the home page runs its built-in demo.
