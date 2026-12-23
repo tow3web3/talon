@@ -170,9 +170,10 @@ export class TalonEngine {
     this.treasury.feesClaimedSol += sol;
   }
 
-  onTick(tick: Tick): Order[] {
+  /** `hold`: take the tick in, but place no order and leave the ladder as it is. */
+  onTick(tick: Tick, hold = false): Order[] {
     this.ingest(tick);
-    if (!this.ready(tick.t)) return [];
+    if (hold || !this.ready(tick.t)) return [];
     this.updateLadder(tick);
     const orders: Order[] = [];
     const buy = this.nextBuySlice(tick);

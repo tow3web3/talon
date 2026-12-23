@@ -136,7 +136,7 @@
               <dl class="kv">
                 <div>
                   <dt>Spent within 10% of the high</dt>
-                  <dd>45%</dd>
+                  <dd>47%</dd>
                 </div>
                 <div>
                   <dt>Average buy, under the 12h high</dt>
@@ -158,12 +158,12 @@
                 width="600"
                 height="230"
                 loading="lazy"
-                alt="The same three days. talon makes 18 buys, all of them in the falls and the largest at the lowest points. It buys nothing near the peaks."
+                alt="The same three days. talon makes 21 buys, nearly all of them in the falls and the largest near the lowest points."
               />
               <dl class="kv">
                 <div>
                   <dt>Spent within 10% of the high</dt>
-                  <dd>13%</dd>
+                  <dd>16%</dd>
                 </div>
                 <div>
                   <dt>Average buy, under the 12h high</dt>
@@ -171,18 +171,66 @@
                 </div>
                 <div>
                   <dt>Buys in a week</dt>
-                  <dd>63</dd>
+                  <dd>73</dd>
                 </div>
               </dl>
             </figure>
+          </div>
+          <div class="row row-halves versus">
+            <figure class="cell">
+              <figcaption class="head">
+                <h3>The same fall, under each bot</h3>
+                <p class="cap">
+                  <span class="dot dot-timer" aria-hidden="true"></span>timer
+                  <span class="dot dot-talon dot-gap" aria-hidden="true"></span>talon
+                </p>
+              </figcaption>
+              <img
+                src="figure-fall.svg"
+                width="600"
+                height="230"
+                loading="lazy"
+                alt="Seven hours around the deepest fall of those three days, with the price under each bot on the same axes. talon's buys arrive as the price falls. Its price then runs just above the timer's through the bottom, about 2% higher at the lowest point, and the two lines meet again a few hours later."
+              />
+              <p class="note">
+                The deepest fall of those three days, closer up. The bars are talon's buys, and the shaded band is
+                how far its price sits above the timer's: about 2% at the lowest point.
+              </p>
+            </figure>
+            <div class="cell">
+              <div class="head">
+                <h3>What it does to the chart</h3>
+                <p class="cap">24 markets, one week each</p>
+              </div>
+              <dl class="kv kv-pair">
+                <div>
+                  <dt>Deepest fall of the week</dt>
+                  <dd>35.4% <span class="sub">36.4% on a timer</span></dd>
+                </div>
+                <div>
+                  <dt>Time more than 20% under the high</dt>
+                  <dd>17.4% <span class="sub">20.8% on a timer</span></dd>
+                </div>
+                <div>
+                  <dt>Price at the end of the week</dt>
+                  <dd>the same <span class="sub">within 0.3%</span></dd>
+                </div>
+              </dl>
+              <p class="note">
+                talon's buys land while the price is falling, so the fall stops a little higher and the price
+                spends less time far under its high: in 23 of the 24 markets. The effect is small, because the
+                fees are small next to the trading. It softens the falls. It does not hold a chart up.
+              </p>
+            </div>
           </div>
           <div class="row">
             <div class="cell">
               <p class="note note-wide">
                 A simulation, not a track record: 24 made-up markets of one week each, with the same fees going to
-                both bots. The charts show three days of the market closest to the average. Buying at better
-                moments did not leave the treasury worth more: both ended about equal. What changes is when the
-                buying arrives. Reproduce it with <code>npm run compare</code> from the
+                both bots, 0.75% of every trade, which is pump.fun's rate for a token of that size. The charts show
+                three days of the market closest to the average. Buying at better moments did not leave the
+                treasury worth more: both ended about equal, and so did the price. What changes is when the buying
+                arrives, and how deep the falls go. Reproduce it with <code>npm run compare</code> from the
                 <a href="https://github.com/tow3web3/talon" data-link="github" target="_blank" rel="noopener">source code</a>.
               </p>
             </div>
@@ -228,7 +276,7 @@
               <p class="fact-figure">4,000 hours</p>
               <h3>Tested before it trades</h3>
               <p>
-                Run through more than 4,000 hours of simulated markets, with 88 automated tests on its rules: no
+                Run through more than 4,000 hours of simulated markets, with 92 automated tests on its rules: no
                 selling at a loss, no buying without a dip, hard caps on size.
               </p>
             </li>
@@ -440,7 +488,7 @@
               </div>
               <div>
                 <dt>Tests</dt>
-                <dd>88</dd>
+                <dd>92</dd>
               </div>
             </dl>
           </div>

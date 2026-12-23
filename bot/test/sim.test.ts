@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RollingHigh } from "../src/core/rolling";
+import { FallTracker } from "../src/sim/falls";
 import { SimMarket } from "../src/sim/market";
 import { createSim } from "../src/sim/run";
 
@@ -73,3 +74,26 @@ for (const seed of [1, 2, 3, 4, 5, 6]) {
     assert.ok(snapshot.series.length > 1000);
   });
 }
+
+test("a fall is measured under the 12-hour high, once that high has had 12 hours to fill", () => {
+  const HOUR = 3_600_000;
+  const falls = new FallTracker();
+  // Twelve quiet hours at 1, then down to 0.7, an hour there, and back to 0.9.
+  let t = 0;
+  for (let i = 0; i <= 12 * 60; i++) falls.push((t = i * 60_000), 1);
+  assert.equal(falls.deepest, 0, "nothing has fallen yet");
+  for (let i = 1; i <= 60; i++) falls.push((t += 60_000), 0.7);
+  for (let i = 1; i <= 60; i++) falls.push((t += 60_000), 0.9);
+
+  assert.ok(Math.abs(falls.deepest - 0.3) < 1e-9, "30% under the high at the lowest");
+  assert.equal(falls.deepestAt, 12 * HOUR + 60_000, "and it says when it first got there");
+  // Of the 121 minutes counted, the 60 at 0.7 were more than 20% under the high.
+  assert.ok(Math.abs(falls.farShare - 60 / 121) < 1e-9);
+});
+
+test("a price that has not had 12 hours of history is not counted as a fall", () => {
+  const falls = new FallTracker();
+  for (let i = 0; i < 60; i++) falls.push(i * 60_000, i < 30 ? 1 : 0.5);
+  assert.equal(falls.deepest, 0);
+  assert.equal(falls.farShare, 0);
+});

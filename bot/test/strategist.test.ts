@@ -7,7 +7,7 @@ import type { Brain, BrainContext, BrainDecision, Candle } from "../src/core/bra
 import { TalonEngine } from "../src/core/engine";
 import { DEFAULT_TUNABLES, TUNABLE_BOUNDS, type Tunables } from "../src/core/params";
 import { Runtime } from "../src/core/runtime";
-import type { Fill, Tick, Venue } from "../src/core/types";
+import type { Execution, Fill, Tick, Venue } from "../src/core/types";
 import { SimMarket } from "../src/sim/market";
 
 const MINUTE = 60_000;
@@ -267,7 +267,7 @@ class ScriptedMarket implements Venue {
     const price = this.priceAt(t / MINUTE);
     return { t, price, solReserve: 300, tokenReserve: 300 / price, netFlowSol: 0, volumeSol: 0.01 };
   }
-  async buy() {
+  async buy(_sol: number): Promise<Execution | null> {
     return null;
   }
   async sell() {
@@ -391,4 +391,50 @@ test("the decision record survives a restart", async () => {
   const old = new Runtime({ mode: "sim", venue: new SimMarket({ seed: 4 }), engine: new TalonEngine(), brain });
   old.importState(saved, before.t);
   assert.deepEqual(old.snapshot().decisions, []);
+});
+
+/** A scripted market that fills every buy and keeps a list of them. */
+class FillingMarket extends ScriptedMarket {
+  buys: number[] = [];
+  override async buy(sol: number) {
+    this.buys.push(sol);
+    return { sol, tokens: sol / 0.0000004 };
+  }
+}
+
+// Flat for ten minutes, then down 60% in four: the bot comes out of its 15-minute warm-up in the middle of a collapse.
+const collapse = (minute: number) => 0.000001 * (minute < 10 ? 1 : Math.max(0.4, 1 - (0.6 * (minute - 10)) / 4));
+
+test("no order goes out before the strategist's first review has been answered", async () => {
+  const market = new FillingMarket(collapse);
+  let asked = 0;
+  let answer: (decision: BrainDecision | null) => void = () => {};
+  // Like Claude: the loop does not wait for the answer, which takes a few seconds to come.
+  const brain: Brain = {
+    blocking: false,
+    review: () => {
+      asked++;
+      return new Promise((resolve) => (answer = resolve));
+    },
+  };
+  const runtime = new Runtime({ mode: "paper", venue: market, engine: new TalonEngine({ seedSol: 5 }), brain, brainIntervalSec: 600 });
+
+  await run(runtime, 17); // two minutes past the warm-up, the strategist still thinking
+  assert.equal(asked, 1);
+  assert.deepEqual(market.buys, [], "the engine waits for it");
+
+  answer({ ...greedy, regime: "capitulation", pauseBuys: true, source: "claude" });
+  await run(runtime, 10);
+  assert.deepEqual(market.buys, [], "and its pause is in force before any order");
+});
+
+test("when the strategist cannot answer, the engine goes ahead on its default settings", async () => {
+  const market = new FillingMarket(collapse);
+  const brain: Brain = { blocking: false, review: async () => null };
+  const runtime = new Runtime({ mode: "paper", venue: market, engine: new TalonEngine({ seedSol: 5 }), brain, brainIntervalSec: 600 });
+
+  await run(runtime, 15);
+  assert.deepEqual(market.buys, [], "nothing during the warm-up");
+  await run(runtime, 10);
+  assert.ok(market.buys.length > 0, "the fall is bought once the failed review is out of the way");
 });

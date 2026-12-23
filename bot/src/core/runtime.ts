@@ -112,6 +112,8 @@ export class Runtime {
   private lastReviewAt = -Infinity;
   private lastGoodReviewAt = -Infinity;
   private reviewing = false;
+  /** The strategist has had its first say, or has failed to. Until then the engine places no order. */
+  private strategistHeard = false;
   private deepestTierSeen = 0;
   private shortfallTicks = 0;
   private readonly ledger = new Ledger();
@@ -156,7 +158,10 @@ export class Runtime {
       }
     }
 
-    for (const order of this.engine.onTick(tick)) {
+    // The strategist goes first. A bot that comes out of its warm-up in the middle of a collapse
+    // would otherwise buy on its default settings, seconds before being told to stand aside.
+    const hold = this.brain !== undefined && !this.strategistHeard;
+    for (const order of this.engine.onTick(tick, hold)) {
       let execution: Execution | null = null;
       try {
         execution = order.side === "buy" ? await this.venue.buy(order.amount) : await this.venue.sell(order.amount);
@@ -431,6 +436,7 @@ export class Runtime {
         .catch((error) => this.onError("brain", error))
         .finally(() => {
           this.reviewing = false;
+          this.strategistHeard = true;
         });
       if (this.brain.blocking) await review;
     }

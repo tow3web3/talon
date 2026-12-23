@@ -9,6 +9,7 @@
  * The market is synthetic, so treat this as a check on the rules, not a forecast.
  */
 import { RollingHigh } from "./core/rolling";
+import { FallTracker } from "./sim/falls";
 import { SimMarket } from "./sim/market";
 import { createSim } from "./sim/run";
 
@@ -30,6 +31,10 @@ interface Row {
   realizedSol: number;
   buys: number;
   sells: number;
+  /** The furthest the price fell under its 12-hour high. */
+  deepestFall: number;
+  /** Share of the time the price spent more than 20% under its 12-hour high. */
+  farUnder: number;
 }
 
 /** Optional engine overrides for tuning runs, e.g. TALON_PARAMS='{"lookbackMin":360}'. */
@@ -40,6 +45,7 @@ const strategist = process.env.TALON_STRATEGIST !== "off";
 async function runTalon(seed: number): Promise<Row> {
   const sim = createSim({ market: { seed }, params, tunables, strategist });
   const high = new RollingHigh(12 * 3_600_000);
+  const falls = new FallTracker();
   let priceSum = 0;
   let ticks = 0;
   let nearHigh = 0;
@@ -47,6 +53,7 @@ async function runTalon(seed: number): Promise<Row> {
   sim.runtime.on((event) => {
     if (event.type === "tick") {
       high.push(event.t, event.price);
+      falls.push(event.t, event.price);
       priceSum += event.price;
       ticks++;
     } else if (event.type === "trade" && event.fill.side === "buy" && high.value > 0) {
@@ -70,6 +77,8 @@ async function runTalon(seed: number): Promise<Row> {
     realizedSol: tr.realizedPnlSol,
     buys: tr.buys,
     sells: tr.sells,
+    deepestFall: falls.deepest,
+    farUnder: falls.farShare,
   };
 }
 
@@ -85,9 +94,11 @@ async function runInterval(seed: number, buyBack: boolean): Promise<Row> {
   let nearHigh = 0;
   let deep = 0;
   const high = new RollingHigh(12 * 3_600_000);
+  const falls = new FallTracker();
   for (let i = 1; i <= steps; i++) {
     market.step();
     high.push(market.t, market.price);
+    falls.push(market.t, market.price);
     priceSum += market.price;
     if (i % claimEvery === 0) {
       const claimed = await market.claimFees();
@@ -116,6 +127,8 @@ async function runInterval(seed: number, buyBack: boolean): Promise<Row> {
     realizedSol: 0,
     buys,
     sells: 0,
+    deepestFall: falls.deepest,
+    farUnder: falls.farShare,
   };
 }
 
@@ -146,6 +159,8 @@ const line = (name: string, rows: Row[]) => {
       `spent 30%+ under it ${share((r) => r.deep)}`,
       `treasury worth ${mean(worth).toFixed(1).padStart(6)} SOL`,
       `realised ${mean(rows.map((r) => r.realizedSol)).toFixed(2).padStart(6)} SOL`,
+      `deepest fall ${(mean(rows.map((r) => r.deepestFall)) * 100).toFixed(1)}%`,
+      `time 20%+ under the high ${(mean(rows.map((r) => r.farUnder)) * 100).toFixed(1).padStart(4)}%`,
       `price x${median(rows.map((r) => r.finalPrice / start)).toFixed(2)} (median)`,
     ].join("  |  "),
   );

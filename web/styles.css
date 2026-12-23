@@ -985,6 +985,25 @@ h1 {
   border-radius: 50%;
 }
 
+/* Rows that give talon's figure with the timer's under it: the label wraps, the figures never do. */
+.kv-pair dt {
+  flex: 1 1 auto;
+}
+
+.kv-pair dd {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* A second key on the same caption line. */
+.dot-gap {
+  margin-left: 14px;
+}
+
+.versus img + .note {
+  margin-top: 0;
+}
+
 .dot-timer {
   background: var(--text-2);
 }

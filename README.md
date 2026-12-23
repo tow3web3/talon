@@ -42,7 +42,7 @@ falls.
 <table>
   <tr>
     <td width="50%"><b>A buyback on a timer</b><br /><img src="web/figure-timer.svg" alt="Three days of a simulated price chart. The timer's small buys form an unbroken line of dots along the whole curve, peaks included." /></td>
-    <td width="50%"><b>talon</b><br /><img src="web/figure-talon.svg" alt="The same three days. talon's buys sit in the falls, the largest at the lowest points, and none near the peaks." /></td>
+    <td width="50%"><b>talon</b><br /><img src="web/figure-talon.svg" alt="The same three days. talon's buys sit in the falls, the largest near the lowest points." /></td>
   </tr>
 </table>
 
@@ -50,15 +50,29 @@ Each dot is a buy, sized by the SOL spent. Same simulated market, same fees, run
 
 | Over 24 simulated weeks | Timer buyback | talon |
 | --- | ---: | ---: |
-| SOL spent within 10% of the 12-hour high | 45% | **13%** |
+| SOL spent within 10% of the 12-hour high | 47% | **16%** |
 | Average buy, distance under the 12-hour high | 12% | **17%** |
-| Buys per week | 1,008 | 63 |
-| Treasury worth at the end | 62.4 SOL | 61.6 SOL |
+| Buys per week | 1,008 | 73 |
+| Deepest fall of the week, under the 12-hour high | 36.4% | **35.4%** |
+| Time the price spent more than 20% under that high | 20.8% | **17.4%** |
+| Price at the end of the week, against the start (median) | ×1.19 | ×1.18 |
+| Treasury worth at the end | 93.6 SOL | 91.5 SOL |
 
-Read the last row too. Buying at better moments did not leave the treasury worth more in
-simulation: both ended about equal. What changes is *when* the buying arrives. The market
-is made up and cannot settle whether that helps a real chart. Reproduce the table with
-`npm run compare -- 7 24` and the pictures with `npm run figure`.
+<p align="center">
+  <img src="web/figure-fall.svg" width="600" alt="Seven hours around the deepest fall of those three days, with the price under each bot on the same axes. talon's buys arrive as the price falls. Its price then runs just above the timer's through the bottom, about 2% higher at the lowest point, and the two lines meet again a few hours later." />
+</p>
+
+The deepest fall of those three days, closer up: the price with the timer buyback in grey,
+the price with talon in orange, talon's buys as bars along the bottom.
+
+Read the last rows too. Buying at better moments did not leave the treasury worth more in
+simulation, and the price ended the week in the same place. What changes is *when* the
+buying arrives. It lands while the price is falling, so the fall stops a little higher (in
+20 of the 24 markets) and the price spends less time far under its high (in 23). The effect
+is small, because the fees are small next to the trading: 0.75% of every trade, pump.fun's
+rate for a token of that size. It softens the falls. It does not hold a chart up. The
+market is made up and cannot settle how much of this carries over to a real chart.
+Reproduce the table with `npm run compare -- 7 24` and the pictures with `npm run figure`.
 
 ## How it works
 
@@ -215,7 +229,7 @@ faster than real time, with the website on top.
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 88 tests. |
+| `npm test` | The 92 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -303,6 +317,9 @@ What keeps it safe:
   the simulation fails, nothing is sent.
 - **Stop switch.** Create a file named `STOP` in `bot/data/`. No transaction is sent until
   it is removed.
+- **The strategist goes first.** After its 15-minute warm-up the engine places no order
+  until the strategist's first review has been answered, or has failed. A bot that starts
+  in the middle of a collapse is told to stand aside before it can buy.
 - **The wallet is the truth.** The books are corrected to the wallet's real SOL balance on
   every tick. Tokens the bot did not buy itself are left alone.
 - **Saved state.** Holdings, costs, history and the strategist's ledger are saved to
@@ -336,11 +353,17 @@ Read this before you trust it with money.
   came back valid in about two seconds: 8,900 tokens in, 200 out, about $0.04. That is
   about $11 a day at one review every five minutes. Nothing is known yet about how well it
   tunes a real market.
+- **Rehearsed once on a server, on a real token** (23 December 2026): live prices, Claude as
+  the strategist, pretend money, nothing sent. The token lost 89% of its price during the
+  bot's warm-up. Claude paused all buying in its first review, but the engine had placed one
+  0.05 SOL order three seconds earlier, on its default settings. That order of events is
+  fixed: see "The strategist goes first" above. It is one hour on one token, not a record.
 - **One token per process.** Running it for several tokens needs per-token accounting
   (ideally one wallet per token), which does not exist yet. The site's Tokens and
   Add-your-token pages are the front end only.
-- **No proof of an edge.** See the table at the top: better-timed buys, about the same
-  treasury. The simulator is a toy. A rehearsal on a real token is the next real evidence.
+- **No proof of an edge.** See the table at the top: better-timed buys, slightly shallower
+  falls, about the same treasury and the same price a week later. The simulator is a toy.
+  A rehearsal on a real token is the next real evidence.
 
 ## The website
 
@@ -368,7 +391,7 @@ bot/
   src/live/      pump.fun execution, token creation, wallet, saved state, preflight check
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          88 tests
+  test/          92 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
 docs/            how the strategist works, and how to host the bot

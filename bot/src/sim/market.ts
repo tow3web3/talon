@@ -41,7 +41,10 @@ export const DEFAULT_MARKET: MarketConfig = {
   stepSec: 5,
   solReserve: 300,
   tokenReserve: 600_000_000,
-  creatorFeeBps: 50,
+  // pump.fun's fee schedule for a graduated token whose pool holds about this much SOL,
+  // as read from the chain on 23 December 2026: 0.75% to the creator, 0.20% to the pool,
+  // 0.05% to pump.fun. The creator's share runs from 0.95% for the smallest tokens to 0.05%.
+  creatorFeeBps: 75,
   lpFeeBps: 20,
   protocolFeeBps: 5,
   tradesPerSec: 0.08,
