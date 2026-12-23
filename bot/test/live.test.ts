@@ -8,7 +8,7 @@ import { TalonEngine } from "../src/core/engine";
 import { Runtime } from "../src/core/runtime";
 import { UnknownOutcomeError, type Attempt, type Chain, type FeeRoute, type MarketState, type Run } from "../src/live/chain";
 import { MAX_TRANSACTION_BYTES, fitTransaction } from "../src/live/pump";
-import { readLiveSettings } from "../src/live/setup";
+import { feeLine, readLiveSettings } from "../src/live/setup";
 import { StateStore } from "../src/live/store";
 import { LiveVenue, type LiveOptions } from "../src/live/venue";
 import { createKeypair, loadKeypair } from "../src/live/wallet";
@@ -270,6 +270,27 @@ test("a wallet that is not entitled to the fees never tries to collect them", as
   await venue.nextTick();
   assert.equal(await venue.claimFees(), 0);
   assert.equal(chain.calls.length, 0);
+});
+
+test("the check says where the creator fees go, and whether that can still change", () => {
+  const creator = "SomeOtherWallet";
+  assert.match(feeLine({ feeRoute: "creator", shareBps: 0, sharing: null, creator }), /is the token's creator/);
+
+  const locked = feeLine({ feeRoute: "shared", shareBps: 10_000, sharing: { locked: true }, creator });
+  assert.match(locked, /^100% reach this wallet/);
+  assert.match(locked, /locked/);
+
+  const open = feeLine({ feeRoute: "shared", shareBps: 5_000, sharing: { locked: false }, creator });
+  assert.match(open, /^50% reach this wallet/);
+  assert.match(open, /can still change the split, once/);
+
+  // A split that leaves the wallet out and is locked cannot be repaired: say so plainly.
+  const leftOut = feeLine({ feeRoute: "none", shareBps: 0, sharing: { locked: true }, creator });
+  assert.match(leftOut, /^NOT routed to this wallet/);
+  assert.match(leftOut, /does not list it/);
+  assert.match(leftOut, /locked/);
+
+  assert.match(feeLine({ feeRoute: "none", shareBps: 0, sharing: null, creator }), /they go to SomeOtherWallet/);
 });
 
 test("live: the books follow the wallet, and a lasting token shortfall is written off", async () => {

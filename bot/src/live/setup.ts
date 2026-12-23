@@ -82,14 +82,19 @@ export async function openChain(settings: LiveSettings): Promise<{ connection: C
   return { connection, chain, first: await chain.observe() };
 }
 
+/** Who receives the token's creator fees, seen from the bot's wallet. */
+export function feeLine(chain: Pick<PumpChain, "feeRoute" | "shareBps" | "sharing" | "creator">): string {
+  if (chain.feeRoute === "creator") return "this wallet is the token's creator and collects them";
+  // pump.fun accepts one change to a fee split and then locks it.
+  const split = chain.sharing?.locked ? "The split is locked: the token's creator can no longer change it." : "The token's creator can still change the split, once.";
+  if (chain.feeRoute === "shared") return `${chain.shareBps / 100}% reach this wallet through the token's fee-sharing setup. ${split}`;
+  if (chain.sharing) return `NOT routed to this wallet: the token's fee-sharing setup does not list it. ${split} The bot can only trade SOL sent to its wallet.`;
+  return `NOT routed to this wallet (they go to ${chain.creator}). The bot can only trade SOL sent to its wallet.`;
+}
+
 /** The facts an operator should read before anything runs, one per line. */
 export function describe(settings: LiveSettings, chain: PumpChain, first: MarketState | null): string[] {
-  const fees =
-    chain.feeRoute === "creator"
-      ? "this wallet is the token's creator and collects them"
-      : chain.feeRoute === "shared"
-        ? `${chain.shareBps / 100}% reach this wallet through the token's fee-sharing setup`
-        : `NOT routed to this wallet (they go to ${chain.creator}). The bot can only trade SOL sent to its wallet.`;
+  const fees = feeLine(chain);
   const market = first
     ? `${first.phase === "curve" ? "on its bonding curve" : "graduated, on its PumpSwap pool"}, ${first.price.toExponential(4)} SOL per token, ${first.solReserve.toFixed(2)} SOL in reserve`
     : "no market right now (graduated, pool not open yet)";

@@ -6,6 +6,7 @@ import {
   getBuyTokenAmountFromSolAmount,
   getSellSolAmountFromTokenAmount,
   hasCoinCreatorMigratedToSharingConfig,
+  isSharingConfigEditable,
   isSolLikeQuoteMint,
   type BondingCurve,
   type FeeConfig,
@@ -64,6 +65,8 @@ export class PumpChain implements Chain {
   feeRoute: FeeRoute = "none";
   /** The wallet's share of the creator fees under a sharing config, in basis points. */
   shareBps = 0;
+  /** The token's fee-sharing setup, when it has one. pump.fun accepts one change to a split, then locks it. */
+  sharing: { locked: boolean } | null = null;
   phase: MarketState["phase"] | "migrating" = "curve";
   creator = "";
 
@@ -129,7 +132,9 @@ export class PumpChain implements Chain {
       chain.feeRoute = "creator";
     } else if (hasCoinCreatorMigratedToSharingConfig({ mint, creator })) {
       const sharingInfo = await connection.getAccountInfo(creator, "confirmed");
-      const share = sharingInfo ? PUMP_SDK.decodeSharingConfig(sharingInfo).shareholders.find((holder) => holder.address.equals(owner)) : undefined;
+      const sharingConfig = sharingInfo ? PUMP_SDK.decodeSharingConfig(sharingInfo) : null;
+      if (sharingConfig) chain.sharing = { locked: !isSharingConfigEditable({ sharingConfig }) };
+      const share = sharingConfig?.shareholders.find((holder) => holder.address.equals(owner));
       if (share) {
         chain.feeRoute = "shared";
         chain.shareBps = share.shareBps;

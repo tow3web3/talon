@@ -229,7 +229,7 @@ faster than real time, with the website on top.
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 92 tests. |
+| `npm test` | The 93 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -264,8 +264,11 @@ The simplest way to make it the creator is to create the token from it: step 3.
    about 520,000 a month at the default five seconds, plus a handful per order.
 3. **Point the creator fees at the wallet.** For a new token, create it from the wallet: see
    [Create the token](#create-the-token) below. For a token that already exists, open its
-   creator fee sharing on pump.fun and list the bot's wallet with the share it should get.
-   Check the address twice: pump.fun may not let you change it again.
+   creator fee sharing on pump.fun and give the bot's wallet 100%. pump.fun accepts one
+   change to that split and then locks it: a second one is refused with "sharing config
+   can only be updated once". Read the address back character by character before you
+   confirm. `npm run check` then prints the share that reaches the wallet and whether the
+   split is locked.
 4. **Fill in `bot/.env`:** `MODE=live`, `TOKEN_MINT`, `RPC_URL`, `KEYPAIR_PATH=keys/talon.json`.
 5. **Check.** `npm run check` reads the chain and prints the market, what the wallet holds and
    who receives the creator fees. It prices a small order and, if the wallet holds a little
@@ -300,8 +303,8 @@ token's creator from the first trade on.
    once), checks the settings and simulates the creation on the network. Nothing is
    uploaded, signed or sent. It lists what is still missing.
 4. **Create.** `npm run launch -- --send` uploads, creates the token, confirms that the
-   wallet collects the creator fees, and writes `TOKEN_MINT` to `bot/.env`. It costs under
-   0.01 SOL in network rent and fees, plus the first buy if there is one.
+   wallet collects the creator fees, and writes `TOKEN_MINT` to `bot/.env`. It costs about
+   0.003 SOL in network deposits and fees, plus the first buy if there is one.
 
 A token's name, picture, description and links can never be changed once it exists. Read
 the dry run before you send.
@@ -340,11 +343,38 @@ Read this before you trust it with money.
   `npm run check` from a funded wallet, on four graduated tokens and one on its curve. Its
   buy-and-sell check had outgrown the size limit of a transaction on graduated pools and now
   goes through pump.fun's address table. A buy or a sell on its own fits without it.
-- **Never done: a real transaction.** Sending, confirming and reading back a trade has only
-  run against a scripted chain in the tests. The first real order is step 7 above.
-- **Never done: creating a token for real.** `npm run launch -- --send` has not been run,
-  and neither has its upload to Pinata, which is written from Pinata's documentation and
-  tested with a stand-in.
+- **Sent for real on mainnet** (23 December 2026): from the bot's wallet, through the bot's
+  own code, 0.02 SOL at a time, each transaction simulated first.
+  - A buy and the matching sell on a graduated token's PumpSwap pool.
+  - The creation of a throwaway test token, then a buy and a sell on its bonding curve.
+  - A fee collection as that token's creator.
+  - A pump.fun fee-sharing setup on that token, then a fee collection through it.
+
+  Every one confirmed, and each did to the wallet what its simulation had announced, to
+  within the network fee. A round trip cost 1.8% on the pool and 2.7% on the curve.
+- **Run armed on that test token** (same day), with `LIVE_SEND=1` and a 0.02 SOL limit.
+  A second wallet moved the price with 0.05 SOL trades. The loop bought the dip within two seconds
+  of it forming, sold when the price came back, and collected fees twice, with nobody
+  touching it. At the end its books matched the wallet to the lamport, and the stop switch
+  stopped it. Two things were bent to make that possible on a few cents: the ladder
+  was cut to one rung at 0.2%, because a 0.05 SOL trade moves a new curve by 0.3%, and the
+  sell margin was set below zero, because lifting the price by the 3% a profitable sale
+  needs costs about half a SOL. So the sale lost 1%, as intended. This proves the plumbing.
+  It says nothing about the strategy.
+- **Run armed, unmodified** (same day): `npm run live` with `LIVE_SEND=1`, the production
+  rules and Claude as the strategist, 18 minutes on the test token. It collected fees at
+  the start and again ten minutes later, heard Claude's first review three seconds after
+  its warm-up, and placed no order: there was no dip to buy.
+- **A fee split can be set once** (same day). On the test token, a first change to the
+  split went through and locked it. The second was refused by pump.fun's program.
+- **What real orders cost on top of the trade.** The first buy of a token pays about
+  0.0015 SOL of one-time deposits (a token account and a pump.fun volume account), and the
+  books count them in that first lot's cost. The first fee collection as a creator pays
+  another 0.0008 SOL. Creating a token cost 0.0032 SOL, a fee-sharing setup 0.0030 SOL.
+- **Never done: `npm run launch -- --send` end to end.** The creation it sends was sent for
+  real, by the same functions, with a throwaway address and no picture. Its upload to
+  Pinata has not been run: it is written from Pinata's documentation and tested with a
+  stand-in.
 - **Checked on mainnet by simulation: the fee-sharing route** (23 December 2026). On two
   tokens whose creator fees go through a pump.fun sharing config, with the fee recipient's
   address standing in for the wallet, the bot recognised the route, read the fees waiting,
@@ -391,7 +421,7 @@ bot/
   src/live/      pump.fun execution, token creation, wallet, saved state, preflight check
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          92 tests
+  test/          93 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
 docs/            how the strategist works, and how to host the bot
