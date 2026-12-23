@@ -6,18 +6,18 @@ import { AccountLayout, NATIVE_MINT, TOKEN_2022_PROGRAM_ID, getAssociatedTokenAd
 import {
   ComputeBudgetProgram,
   LAMPORTS_PER_SOL,
-  PublicKey,
   TransactionMessage,
   VersionedTransaction,
   type AddressLookupTableAccount,
   type Connection,
   type Keypair,
+  type PublicKey,
   type TransactionInstruction,
 } from "@solana/web3.js";
 import BN from "bn.js";
 import bs58 from "bs58";
 import type { Execution } from "../core/types";
-import { explain, sendAndConfirm } from "./pump";
+import { PUMP_LOOKUP_TABLE, explain, sendAndConfirm } from "./pump";
 import { checkSuffix } from "./vanity";
 
 /** Everything that defines the token, as written in `launch.json`. */
@@ -48,8 +48,6 @@ const FIRST_BUY_ALLOWANCE_PCT = 1;
 const CREATE_UNITS = 270_000;
 const BUY_UNITS = 120_000;
 const MAX_UNITS = 1_400_000;
-/** pump.fun's address lookup table. It keeps a creation with a first buy inside the transaction size limit. */
-const PUMP_LOOKUP_TABLE = new PublicKey("7mFD2mUtRS65XstiSAvCJuYmdesZoQwCwRJhq1p3eRMe");
 const PINATA_UPLOAD = "https://uploads.pinata.cloud/v3/files";
 
 function text(source: Record<string, unknown>, key: string, required = false): string {
@@ -235,6 +233,7 @@ export async function runCreate(options: {
   const tokenAccount = getAssociatedTokenAddressSync(mint, owner, true, TOKEN_2022_PROGRAM_ID);
   const [before, table, { blockhash, lastValidBlockHeight }] = await Promise.all([
     connection.getBalance(owner, "confirmed"),
+    // The table keeps a creation with a first buy inside the transaction size limit.
     connection.getAddressLookupTable(PUMP_LOOKUP_TABLE).then((result) => result.value, () => null),
     connection.getLatestBlockhash("confirmed"),
   ]);

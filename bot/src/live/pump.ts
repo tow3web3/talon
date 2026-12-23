@@ -16,11 +16,12 @@ import { AccountLayout, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTo
 import {
   ComputeBudgetProgram,
   LAMPORTS_PER_SOL,
+  PublicKey,
   TransactionMessage,
   VersionedTransaction,
+  type AddressLookupTableAccount,
   type Connection,
   type Keypair,
-  type PublicKey,
   type TransactionInstruction,
 } from "@solana/web3.js";
 import BN from "bn.js";
@@ -45,6 +46,11 @@ export interface PumpOptions {
 const CONFIG_TTL_MS = 5 * 60_000;
 const MAX_UNITS = 1_400_000;
 const CONFIRM_TIMEOUT_MS = 150_000;
+/** pump.fun's address lookup table: the accounts its orders name most, at one byte each instead of 32. */
+export const PUMP_LOOKUP_TABLE = new PublicKey("7mFD2mUtRS65XstiSAvCJuYmdesZoQwCwRJhq1p3eRMe");
+/** The network refuses any transaction longer than this many bytes. */
+export const MAX_TRANSACTION_BYTES = 1232;
+const TOO_LONG = "the transaction names too many accounts to fit in one, even with pump.fun's address table";
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const asNumber = (value: BN | bigint) => Number(value.toString());
 
@@ -80,6 +86,7 @@ export class PumpChain implements Chain {
   private pool: Pool | null = null;
   private vaults: { base: PublicKey; quote: PublicKey } | null = null;
   private config: { global: Global; feeConfig: FeeConfig; at: number } | null = null;
+  private table: AddressLookupTableAccount | null = null;
   /** Readings must be at least as recent as the bot's own last transaction. */
   private minSlot = 0;
 
@@ -347,20 +354,22 @@ export class PumpChain implements Chain {
 
     const before = await this.holdings(this.minSlot || undefined);
     const { blockhash, lastValidBlockHeight } = await this.connection.getLatestBlockhash("confirmed");
-    const compile = (units: number) =>
-      new VersionedTransaction(
-        new TransactionMessage({
-          payerKey: this.owner,
-          recentBlockhash: blockhash,
-          instructions: [
-            ComputeBudgetProgram.setComputeUnitLimit({ units }),
-            ComputeBudgetProgram.setComputeUnitPrice({ microLamports: this.priorityMicroLamports }),
-            ...instructions,
-          ],
-        }).compileToV0Message(),
-      );
+    const message = (units: number) =>
+      new TransactionMessage({
+        payerKey: this.owner,
+        recentBlockhash: blockhash,
+        instructions: [
+          ComputeBudgetProgram.setComputeUnitLimit({ units }),
+          ComputeBudgetProgram.setComputeUnitPrice({ microLamports: this.priorityMicroLamports }),
+          ...instructions,
+        ],
+      });
+    // An order on its own fits as it is. The address table is only read for one that does not.
+    const table = fitTransaction(message(MAX_UNITS), null) ? null : await this.addressTable();
+    const draft = fitTransaction(message(MAX_UNITS), table);
+    if (!draft) return { quote, change: null, error: TOO_LONG };
 
-    const simulation = await this.connection.simulateTransaction(compile(MAX_UNITS), {
+    const simulation = await this.connection.simulateTransaction(draft, {
       sigVerify: false,
       replaceRecentBlockhash: true,
       commitment: "confirmed",
@@ -377,7 +386,8 @@ export class PumpChain implements Chain {
     if (run === "simulate") return { quote, change: this.change(before, simulated) };
 
     if (!this.signer) throw new Error("Sending needs the wallet's key file.");
-    const transaction = compile(Math.min(MAX_UNITS, Math.ceil((unitsConsumed ?? 200_000) * 1.3) + 20_000));
+    const transaction = fitTransaction(message(Math.min(MAX_UNITS, Math.ceil((unitsConsumed ?? 200_000) * 1.3) + 20_000)), table);
+    if (!transaction) return { quote, change: null, error: TOO_LONG };
     transaction.sign([this.signer]);
     // The signature is known before anything is sent, so the transaction can always be traced.
     const signature = bs58.encode(Buffer.from(transaction.signatures[0]!));
@@ -396,6 +406,15 @@ export class PumpChain implements Chain {
       }
     }
     throw new UnknownOutcomeError(signature, "It went through, but what it did to the wallet could not be read");
+  }
+
+  /** pump.fun's address table, read once. Null when the node cannot return it. */
+  private async addressTable(): Promise<AddressLookupTableAccount | null> {
+    this.table ??= await this.connection.getAddressLookupTable(PUMP_LOOKUP_TABLE).then(
+      (result) => result.value,
+      () => null,
+    );
+    return this.table;
   }
 
   /** The wallet's exact change from a confirmed transaction's own record. */
@@ -433,6 +452,23 @@ function poolPricing(state: Awaited<ReturnType<OnlinePumpAmmSdk["swapSolanaState
     creatorFeeBps: pool.creatorFeeBps,
     quoteTransferFee: state.quoteTransferFee,
   };
+}
+
+/**
+ * Compiles a transaction that fits the network's size limit. Most orders fit as they are;
+ * one that names too many accounts is shortened with the address table, when there is one.
+ * Null when it cannot be made to fit.
+ */
+export function fitTransaction(message: TransactionMessage, table: AddressLookupTableAccount | null): VersionedTransaction | null {
+  for (const tables of table ? [[], [table]] : [[]]) {
+    try {
+      const transaction = new VersionedTransaction(message.compileToV0Message(tables));
+      if (transaction.serialize().length <= MAX_TRANSACTION_BYTES) return transaction;
+    } catch {
+      // Too long to be written out at all.
+    }
+  }
+  return null;
 }
 
 /**

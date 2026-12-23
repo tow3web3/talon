@@ -3,9 +3,11 @@ import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { AddressLookupTableAccount, Keypair, PublicKey, TransactionInstruction, TransactionMessage } from "@solana/web3.js";
 import { TalonEngine } from "../src/core/engine";
 import { Runtime } from "../src/core/runtime";
 import { UnknownOutcomeError, type Attempt, type Chain, type FeeRoute, type MarketState, type Run } from "../src/live/chain";
+import { MAX_TRANSACTION_BYTES, fitTransaction } from "../src/live/pump";
 import { readLiveSettings } from "../src/live/setup";
 import { StateStore } from "../src/live/store";
 import { LiveVenue, type LiveOptions } from "../src/live/venue";
@@ -367,4 +369,48 @@ test("live settings: sending is off unless asked for, and needs the key file", (
   assert.throws(() => readLiveSettings({ ...base, WALLET_ADDRESS: undefined }), /KEYPAIR_PATH/);
   assert.throws(() => readLiveSettings({ ...base, TOKEN_MINT: "not-an-address" }), /not a valid Solana address/);
   assert.throws(() => readLiveSettings({ ...base, MAX_ORDER_SOL: "-1" }), /above zero/);
+});
+
+/** A stand-in order naming `count` accounts nobody else names, as a busy pool's order does. */
+function orderNaming(count: number): { message: TransactionMessage; named: PublicKey[] } {
+  const payer = Keypair.generate().publicKey;
+  const named = Array.from({ length: count }, () => Keypair.generate().publicKey);
+  const instruction = new TransactionInstruction({
+    programId: Keypair.generate().publicKey,
+    keys: named.map((pubkey) => ({ pubkey, isSigner: false, isWritable: false })),
+    data: Buffer.alloc(24),
+  });
+  return { message: new TransactionMessage({ payerKey: payer, recentBlockhash: PublicKey.default.toBase58(), instructions: [instruction] }), named };
+}
+
+function tableOf(addresses: PublicKey[]): AddressLookupTableAccount {
+  return new AddressLookupTableAccount({
+    key: Keypair.generate().publicKey,
+    state: { deactivationSlot: BigInt("0xffffffffffffffff"), lastExtendedSlot: 0, lastExtendedSlotStartIndex: 0, authority: undefined, addresses },
+  });
+}
+
+test("an order that fits is sent as it is, without the address table", () => {
+  const { message, named } = orderNaming(10);
+  const transaction = fitTransaction(message, tableOf(named));
+  assert.ok(transaction);
+  assert.equal(transaction.message.addressTableLookups.length, 0);
+  assert.ok(transaction.serialize().length <= MAX_TRANSACTION_BYTES);
+});
+
+test("an order too long for the network is shortened with the address table", () => {
+  const { message, named } = orderNaming(40);
+  assert.equal(fitTransaction(message, null), null, "40 accounts do not fit on their own");
+
+  const transaction = fitTransaction(message, tableOf(named));
+  assert.ok(transaction);
+  assert.equal(transaction.message.addressTableLookups.length, 1);
+  assert.ok(transaction.serialize().length <= MAX_TRANSACTION_BYTES);
+});
+
+test("an order no table can shorten is refused instead of being sent to fail", () => {
+  const { message } = orderNaming(40);
+  assert.equal(fitTransaction(message, tableOf([Keypair.generate().publicKey])), null);
+  const huge = orderNaming(80);
+  assert.equal(fitTransaction(huge.message, null), null);
 });

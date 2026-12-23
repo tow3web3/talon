@@ -215,7 +215,7 @@ faster than real time, with the website on top.
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 85 tests. |
+| `npm test` | The 88 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -246,9 +246,12 @@ The simplest way to make it the creator is to create the token from it: step 3.
    address. Back the file up offline. Whoever holds it controls the wallet. Never paste its
    contents anywhere, and never commit it (`bot/keys/` is git-ignored).
 2. **Get an RPC endpoint.** A dedicated Solana mainnet endpoint from any provider. The public
-   one is rate-limited and drops transactions.
-3. **Create the token from the wallet.** See [Create the token](#create-the-token) below.
-   Skip this if the token already exists and its fees reach the wallet.
+   one is rate-limited and drops transactions. The bot makes one request per price reading,
+   about 520,000 a month at the default five seconds, plus a handful per order.
+3. **Point the creator fees at the wallet.** For a new token, create it from the wallet: see
+   [Create the token](#create-the-token) below. For a token that already exists, open its
+   creator fee sharing on pump.fun and list the bot's wallet with the share it should get.
+   Check the address twice: pump.fun may not let you change it again.
 4. **Fill in `bot/.env`:** `MODE=live`, `TOKEN_MINT`, `RPC_URL`, `KEYPAIR_PATH=keys/talon.json`.
 5. **Check.** `npm run check` reads the chain and prints the market, what the wallet holds and
    who receives the creator fees. It prices a small order and, if the wallet holds a little
@@ -259,6 +262,10 @@ The simplest way to make it the creator is to create the token from it: step 3.
    `LIVE_SEND=1` and low limits, for example `MAX_ORDER_SOL=0.05` and `MAX_DAILY_BUY_SOL=0.2`.
    Watch the first buy, the first sell and the first fee collection on a block explorer
    (every trade on the site links to its transaction). Raise the limits only after that.
+   The bot keeps 0.05 SOL back and skips any order under 0.02 SOL, so a treasury this small
+   only buys on the two deepest rungs of the ladder. The shallower ones start to count as
+   fees build it up: the 14% rung from about 0.22 SOL, the 10% rung from 0.45, the 6% rung
+   from 1.05.
 8. **Publish.** Run the bot on a machine that stays up: [docs/hosting.md](docs/hosting.md)
    sets up a server with `https` in a few commands. Put its address in `apiUrl` in
    `web/config.js` together with `contract` and `wallet`, and deploy the site.
@@ -312,7 +319,10 @@ Read this before you trust it with money.
 - **Checked on mainnet by simulation** (22 December 2026): buying and selling on a bonding
   curve and on a PumpSwap pool, and collecting creator fees as a token's creator. The network
   accepted every transaction the bot built. Nothing was sent. Creating a token from the
-  wallet, with and without a first buy, was checked the same way the next day.
+  wallet, with and without a first buy, was checked the same way the next day. So was
+  `npm run check` from a funded wallet, on four graduated tokens and one on its curve. Its
+  buy-and-sell check had outgrown the size limit of a transaction on graduated pools and now
+  goes through pump.fun's address table. A buy or a sell on its own fits without it.
 - **Never done: a real transaction.** Sending, confirming and reading back a trade has only
   run against a scripted chain in the tests. The first real order is step 7 above.
 - **Never done: creating a token for real.** `npm run launch -- --send` has not been run,
@@ -358,7 +368,7 @@ bot/
   src/live/      pump.fun execution, token creation, wallet, saved state, preflight check
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          85 tests
+  test/          88 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
 docs/            how the strategist works, and how to host the bot
