@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://talon-smoky.vercel.app">Live site</a> ·
+  <a href="https://talon.markets">Live site</a> ·
   <a href="#run-it">Run it</a> ·
   <a href="#the-strategist">The strategist</a> ·
   <a href="#go-live">Go live</a> ·
