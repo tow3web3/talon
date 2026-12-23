@@ -205,7 +205,7 @@ function render(state) {
       ? "warming up"
       : next
         ? `at −${fmt.percent(next.depth)}, ${fmt.price(state.refHigh * (1 - next.depth))} SOL`
-        : "all five levels bought",
+        : "all levels bought",
   );
   setText("now-ready", fmt.sol(state.treasury.warChestSol));
   setText("now-volume", Math.round(state.market.volume24hSol).toLocaleString("en-US"));
@@ -219,7 +219,7 @@ function render(state) {
     now: state.t,
   });
 
-  // Buy levels: where price is now, then the five levels, all on one scale.
+  // Buy levels: where price is now, then every level, all on one scale.
   const deepest = Math.max(state.drawdown, ...state.tiers.map((tier) => tier.depth), 0.01);
   const rows = [
     { name: "now", depth: state.drawdown, spends: "", state: "now" },

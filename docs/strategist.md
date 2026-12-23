@@ -78,7 +78,7 @@ one-minute prices and 24 hours of five-minute candles.
 | `dips` | Dip anatomy. See next table. |
 
 **Dip anatomy.** The history is replayed through the engine's own definition of a dip: a
-fall from the rolling 12-hour high at least as deep as the first rung, finished once the
+fall from the rolling 4-hour high at least as deep as the first rung, finished once the
 price has recovered to within half that depth.
 
 | Field | Meaning |

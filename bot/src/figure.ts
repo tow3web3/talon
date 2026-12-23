@@ -3,9 +3,11 @@
  * buyback on a timer and once with talon.
  *
  *   npm run figure            picks the market closest to the average result and writes
- *                             web/figure-timer.svg, web/figure-talon.svg (every buy marked
- *                             where it happened) and web/figure-fall.svg (the two price
- *                             lines over the week's deepest fall)
+ *                             web/figure-timer.svg, web/figure-talon.svg (every trade marked
+ *                             where it happened), web/figure-timer-wallet.svg,
+ *                             web/figure-talon-wallet.svg (the SOL each bot had in hand over
+ *                             the same days) and web/figure-fall.svg (the two price lines
+ *                             over the week's deepest fall)
  *   npm run figure -- 12      draws market number 12 instead
  *
  * Each market runs for a week, and the printed figures cover all of it, the same runs as
@@ -33,6 +35,12 @@ const SEEDS = 24;
 /** Slices of one order, seconds apart, are drawn as one mark. */
 const MERGE_MS = 5 * 60_000;
 
+/** A fall has begun once the price is this far under its 12-hour high, and is over once it is back within the second figure. */
+const FALL_BEGINS = 0.1;
+const FALL_ENDS = 0.05;
+/** Where the SOL went: lower edges of the bands, as distance under the 12-hour high. */
+const BANDS = [0, 0.05, 0.1, 0.2, 0.3];
+
 interface Buy {
   t: number;
   price: number;
@@ -41,16 +49,33 @@ interface Buy {
   depth: number;
 }
 
+interface Sale {
+  t: number;
+  price: number;
+  sol: number;
+}
+
 interface Run {
   /** One point every five minutes: [time, price]. */
   path: [number, number][];
+  /** SOL in hand and not yet spent, at the same moments: [time, SOL]. */
+  hand: [number, number][];
   buys: Buy[];
+  sells: Sale[];
   /** Share of the SOL spent within 10% of the 12-hour high. */
   nearHigh: number;
+  /** Share of the SOL spent in each band of `BANDS`. */
+  bands: number[];
   /** Average distance under the 12-hour high, weighted by SOL spent. */
   meanDepth: number;
   /** Average price paid over the average price of the period, minus one. */
   vsAverage: number;
+  /** SOL in hand at the moment a fall began, averaged over the week's falls. */
+  handAtFalls: number;
+  /** SOL spent on buys, SOL taken in by sales, and the profit on those sales. */
+  bought: number;
+  sold: number;
+  realised: number;
   /** The furthest the price fell under its 12-hour high, and when. */
   deepestFall: number;
   deepestAt: number;
@@ -60,44 +85,84 @@ interface Run {
   end: number;
 }
 
-function summarise(path: [number, number][], buys: Buy[], priceSum: number, ticks: number, falls: FallTracker, end: number): Run {
-  const spent = buys.reduce((total, buy) => total + buy.sol, 0);
-  const tokens = buys.reduce((total, buy) => total + buy.sol / buy.price, 0);
-  return {
-    path,
-    buys,
-    nearHigh: spent > 0 ? buys.filter((buy) => buy.depth < 0.1).reduce((total, buy) => total + buy.sol, 0) / spent : 0,
-    meanDepth: spent > 0 ? buys.reduce((total, buy) => total + buy.depth * buy.sol, 0) / spent : 0,
-    vsAverage: tokens > 0 ? spent / tokens / (priceSum / ticks) - 1 : 0,
-    deepestFall: falls.deepest,
-    deepestAt: falls.deepestAt,
-    farUnder: falls.farShare,
-    end,
-  };
+/** Watches one run and keeps what the figures need. */
+class Recorder {
+  readonly path: [number, number][] = [];
+  readonly hand: [number, number][] = [];
+  readonly buys: Buy[] = [];
+  readonly sells: Sale[] = [];
+  private readonly high = new RollingHigh(12 * HOUR);
+  private readonly falls = new FallTracker();
+  private readonly handAtFalls: number[] = [];
+  private first: number | null = null;
+  private falling = false;
+  private priceSum = 0;
+  private ticks = 0;
+
+  /** `inHand`: the SOL the bot could spend at this moment. */
+  tick(t: number, price: number, inHand: number): void {
+    this.high.push(t, price);
+    this.falls.push(t, price);
+    this.priceSum += price;
+    this.ticks++;
+    this.first ??= t;
+    if (this.path.length === 0 || t - this.path[this.path.length - 1]![0] >= 5 * 60_000) {
+      this.path.push([t, price]);
+      this.hand.push([t, inHand]);
+    }
+    // The first 12 hours are left out, while the high is still filling.
+    if (t - this.first < 12 * HOUR) return;
+    const depth = 1 - price / this.high.value;
+    if (!this.falling && depth >= FALL_BEGINS) {
+      this.falling = true;
+      this.handAtFalls.push(inHand);
+    } else if (this.falling && depth < FALL_ENDS) this.falling = false;
+  }
+
+  buy(t: number, price: number, sol: number): void {
+    if (this.high.value > 0) this.buys.push({ t, price, sol, depth: Math.max(0, 1 - price / this.high.value) });
+  }
+
+  sell(t: number, price: number, sol: number): void {
+    this.sells.push({ t, price, sol });
+  }
+
+  finish(end: number, realised: number): Run {
+    const { buys, sells } = this;
+    const spent = buys.reduce((total, buy) => total + buy.sol, 0);
+    const tokens = buys.reduce((total, buy) => total + buy.sol / buy.price, 0);
+    const within = (from: number, to: number) => buys.filter((buy) => buy.depth >= from && buy.depth < to).reduce((total, buy) => total + buy.sol, 0);
+    return {
+      path: this.path,
+      hand: this.hand,
+      buys,
+      sells,
+      nearHigh: spent > 0 ? within(0, 0.1) / spent : 0,
+      bands: BANDS.map((from, i) => (spent > 0 ? within(from, BANDS[i + 1] ?? Infinity) / spent : 0)),
+      meanDepth: spent > 0 ? buys.reduce((total, buy) => total + buy.depth * buy.sol, 0) / spent : 0,
+      vsAverage: tokens > 0 ? spent / tokens / (this.priceSum / this.ticks) - 1 : 0,
+      handAtFalls: this.handAtFalls.length ? mean(this.handAtFalls) : 0,
+      bought: spent,
+      sold: sells.reduce((total, sale) => total + sale.sol, 0),
+      realised,
+      deepestFall: this.falls.deepest,
+      deepestAt: this.falls.deepestAt,
+      farUnder: this.falls.farShare,
+      end,
+    };
+  }
 }
 
 async function runTalon(seed: number): Promise<Run> {
   const sim = createSim({ market: { seed } });
-  const high = new RollingHigh(12 * HOUR);
-  const falls = new FallTracker();
-  const path: [number, number][] = [];
-  const buys: Buy[] = [];
-  let priceSum = 0;
-  let ticks = 0;
+  const recorder = new Recorder();
   sim.runtime.on((event) => {
-    if (event.type === "tick") {
-      high.push(event.t, event.price);
-      falls.push(event.t, event.price);
-      priceSum += event.price;
-      ticks++;
-      if (path.length === 0 || event.t - path[path.length - 1]![0] >= 5 * 60_000) path.push([event.t, event.price]);
-    } else if (event.type === "trade" && event.fill.side === "buy" && high.value > 0) {
-      const { t, price, sol } = event.fill;
-      buys.push({ t, price, sol, depth: Math.max(0, 1 - price / high.value) });
-    }
+    if (event.type === "tick") recorder.tick(event.t, event.price, sim.engine.treasury.sol + sim.market.claimableSol);
+    else if (event.type === "trade" && event.fill.side === "buy") recorder.buy(event.fill.t, event.fill.price, event.fill.sol);
+    else if (event.type === "trade") recorder.sell(event.fill.t, event.fill.price, event.fill.sol);
   });
   await sim.advance(RUN_HOURS);
-  return summarise(path, buys, priceSum, ticks, falls, sim.market.price);
+  return recorder.finish(sim.market.price, sim.engine.treasury.realizedPnlSol);
 }
 
 /** The usual fee buyback: every ten minutes, spend whatever fees have come in. */
@@ -105,37 +170,28 @@ async function runTimer(seed: number): Promise<Run> {
   const market = new SimMarket({ seed });
   const steps = Math.round((RUN_HOURS * 3600) / market.config.stepSec);
   const claimEvery = Math.round(600 / market.config.stepSec);
-  const high = new RollingHigh(12 * HOUR);
-  const falls = new FallTracker();
-  const path: [number, number][] = [];
-  const buys: Buy[] = [];
-  let priceSum = 0;
-  let ticks = 0;
+  const recorder = new Recorder();
   for (let i = 1; i <= steps; i++) {
     market.step();
-    high.push(market.t, market.price);
-    falls.push(market.t, market.price);
-    priceSum += market.price;
-    ticks++;
-    if (path.length === 0 || market.t - path[path.length - 1]![0] >= 5 * 60_000) path.push([market.t, market.price]);
+    recorder.tick(market.t, market.price, market.claimableSol);
     if (i % claimEvery !== 0) continue;
     const claimed = await market.claimFees();
     if (claimed <= 0.01) continue;
-    const price = claimed / (await market.buy(claimed)).tokens;
-    buys.push({ t: market.t, price, sol: claimed, depth: Math.max(0, 1 - price / high.value) });
+    recorder.buy(market.t, claimed / (await market.buy(claimed)).tokens, claimed);
   }
-  return summarise(path, buys, priceSum, ticks, falls, market.price);
+  return recorder.finish(market.price, 0);
 }
 
-function merge(buys: Buy[]): Buy[] {
-  const marks: Buy[] = [];
-  for (const buy of buys) {
+/** Slices of one order, minutes apart, become one mark. */
+function merge<T extends Sale>(trades: T[], gapMs = MERGE_MS): T[] {
+  const marks: T[] = [];
+  for (const trade of trades) {
     const last = marks[marks.length - 1];
-    if (last && buy.t - last.t <= MERGE_MS) {
-      last.price = (last.price * last.sol + buy.price * buy.sol) / (last.sol + buy.sol);
-      last.sol += buy.sol;
-      last.t = buy.t;
-    } else marks.push({ ...buy });
+    if (last && trade.t - last.t <= gapMs) {
+      last.price = (last.price * last.sol + trade.price * trade.sol) / (last.sol + trade.sol);
+      last.sol += trade.sol;
+      last.t = trade.t;
+    } else marks.push({ ...trade });
   }
   return marks;
 }
@@ -146,9 +202,15 @@ const PAD_X = 4;
 const PAD_Y = 16;
 /** In the close-up, the tallest bar for a buy. The price lines stay above it. */
 const BAR_HEIGHT = 34;
+/** The strip under each picture: the SOL the bot had in hand. */
+const WALLET_HEIGHT = 64;
 const GROUND = "#0c0c0c";
+const RULE = "#242424";
 const TIMER_INK = "#b4b4b4";
 const TALON_INK = "#ee6a3b";
+const SELL_INK = "#4a98dc";
+/** A run of sales into one rise is drawn as one mark. */
+const SELL_MERGE_MS = 30 * 60_000;
 
 interface Frame {
   from: number;
@@ -163,13 +225,24 @@ const yOf =
   (frame: Frame, floor = PAD_Y) =>
   (price: number) =>
     HEIGHT - floor - ((price - frame.lo) / (frame.hi - frame.lo)) * (HEIGHT - floor - PAD_Y);
-/** Area in proportion to the SOL spent, so a buy four times bigger covers four times the ink. */
-const radius = (sol: number) => Math.min(14, Math.max(1.4, 1.8 * Math.sqrt(sol / 0.058)));
+/**
+ * Area in proportion to the SOL traded, so a trade four times bigger covers four times the
+ * ink, on one scale for both bots. `largest` is the biggest mark the scale has to fit.
+ */
+const radiusFor = (largest: number) => {
+  const unit = Math.min(1.6, 10 / Math.sqrt(largest / 0.058));
+  return (sol: number) => Math.max(1.6, unit * Math.sqrt(sol / 0.058));
+};
 
 /** The part of a run inside a frame. */
-function inside(run: Run, frame: Frame): { path: [number, number][]; buys: Buy[] } {
+function inside(run: Run, frame: Frame): { path: [number, number][]; hand: [number, number][]; buys: Buy[]; sells: Sale[] } {
   const within = (t: number) => t >= frame.from && t <= frame.from + frame.hours * HOUR;
-  return { path: run.path.filter(([t]) => within(t)), buys: merge(run.buys).filter((buy) => within(buy.t)) };
+  return {
+    path: run.path.filter(([t]) => within(t)),
+    hand: run.hand.filter(([t]) => within(t)),
+    buys: merge(run.buys).filter((buy) => within(buy.t)),
+    sells: merge(run.sells, SELL_MERGE_MS).filter((sale) => within(sale.t)),
+  };
 }
 
 function frameFor(from: number, hours: number, runs: Run[]): Frame {
@@ -178,11 +251,11 @@ function frameFor(from: number, hours: number, runs: Run[]): Frame {
   return { ...frame, lo: Math.min(...prices), hi: Math.max(...prices) };
 }
 
-function svg(parts: string[]): string {
+function svg(parts: string[], height = HEIGHT): string {
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${height}">`,
     // Its own dark ground, so the picture reads the same on the site and on a white page.
-    `<rect width="${WIDTH}" height="${HEIGHT}" fill="${GROUND}"/>`,
+    `<rect width="${WIDTH}" height="${height}" fill="${GROUND}"/>`,
     ...parts,
     `</svg>\n`,
   ].join("");
@@ -191,19 +264,44 @@ function svg(parts: string[]): string {
 const trace = (path: [number, number][], x: (t: number) => number, y: (price: number) => number) =>
   path.map(([t, price], i) => `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(price).toFixed(1)}`).join("");
 
-/** One bot's three days: the price, and every buy where it happened. */
-function drawBuys(run: Run, frame: Frame, ink: string): string {
+/** Day boundaries, as faint rules, so the picture and the strip under it line up. */
+const dayRules = (frame: Frame, height: number) => {
+  const x = xOf(frame);
+  const rules = [1, 2].map((day) => `<path d="M${x(frame.from + day * 24 * HOUR).toFixed(1)} 0V${height}"/>`).join("");
+  return `<g stroke="${RULE}" stroke-width="1">${rules}</g>`;
+};
+
+/** One bot's three days: the price, every buy where it happened, and its sales if it makes any. */
+function drawTrades(run: Run, frame: Frame, ink: string, radius: (sol: number) => number): string {
   const x = xOf(frame);
   const y = yOf(frame);
   const shown = inside(run, frame);
-  const marks = shown.buys.map((buy) => `<circle cx="${x(buy.t).toFixed(1)}" cy="${y(buy.price).toFixed(1)}" r="${radius(buy.sol).toFixed(1)}"/>`).join("");
-  // Day boundaries, as faint rules.
-  const days = [1, 2].map((day) => `<path d="M${x(frame.from + day * 24 * HOUR).toFixed(1)} 0V${HEIGHT}"/>`).join("");
+  const dot = (trade: Sale) => `<circle cx="${x(trade.t).toFixed(1)}" cy="${y(trade.price).toFixed(1)}" r="${radius(trade.sol).toFixed(1)}"/>`;
   return svg([
-    `<g stroke="#242424" stroke-width="1">${days}</g>`,
-    `<path d="${trace(shown.path, x, y)}" fill="none" stroke="#6b6b6b" stroke-width="1.25" stroke-linejoin="round"/>`,
-    `<g fill="${ink}" stroke="${GROUND}" stroke-width="1">${marks}</g>`,
+    dayRules(frame, HEIGHT),
+    `<path d="${trace(shown.path, x, y)}" fill="none" stroke="#5c5c5c" stroke-width="1.25" stroke-linejoin="round"/>`,
+    `<g fill="${SELL_INK}" stroke="${GROUND}" stroke-width="1">${shown.sells.map(dot).join("")}</g>`,
+    `<g fill="${ink}" stroke="${GROUND}" stroke-width="1">${shown.buys.map(dot).join("")}</g>`,
   ]);
+}
+
+/** The SOL a bot had in hand over the same days, on a scale shared by both bots. */
+function drawWallet(run: Run, frame: Frame, ink: string, most: number): string {
+  const x = xOf(frame);
+  const floor = WALLET_HEIGHT - 3;
+  const y = (sol: number) => floor - (sol / most) * (floor - 5);
+  const shown = inside(run, frame).hand;
+  const line = shown.map(([t, sol], i) => `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(sol).toFixed(1)}`).join("");
+  const first = shown[0]![0];
+  const last = shown[shown.length - 1]![0];
+  return svg(
+    [
+      dayRules(frame, WALLET_HEIGHT),
+      `<path d="${line}L${x(last).toFixed(1)} ${floor}L${x(first).toFixed(1)} ${floor}Z" fill="${ink}" fill-opacity="0.22"/>`,
+      `<path d="${line}" fill="none" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round"/>`,
+    ],
+    WALLET_HEIGHT,
+  );
 }
 
 /** One fall, closer up: the price with the timer buyback and the price with talon, on the same axes. */
@@ -251,13 +349,18 @@ const runs: { seed: number; talon: Run; timer: Run }[] = [];
 for (let seed = 1; seed <= SEEDS; seed++) runs.push({ seed, talon: await runTalon(seed), timer: await runTimer(seed) });
 
 // The market closest to the average of all of them, on every figure the site prints under the pictures.
+const at = (run: Run, t: number) => run.path.reduce((best, point) => (Math.abs(point[0] - t) < Math.abs(best[0] - t) ? point : best))[1];
+/** How far talon's price sat above the timer's at the lowest point of the week's deepest fall. */
+const gapAtLow = (run: (typeof runs)[number]) => at(run.talon, run.timer.deepestAt) / at(run.timer, run.timer.deepestAt) - 1;
 const printed: ((run: (typeof runs)[number]) => number)[] = [
   (run) => run.timer.nearHigh,
   (run) => run.talon.nearHigh,
+  (run) => run.talon.handAtFalls,
   (run) => run.timer.deepestFall,
   (run) => run.talon.deepestFall,
   (run) => run.timer.farUnder,
   (run) => run.talon.farUnder,
+  gapAtLow,
 ];
 const centre = printed.map((pick) => ({ pick, mean: mean(runs.map(pick)), spread: spread(runs.map(pick)) }));
 const distance = (run: (typeof runs)[number]) => Math.hypot(...centre.map((axis) => (axis.pick(run) - axis.mean) / axis.spread));
@@ -273,6 +376,19 @@ for (const name of ["timer", "talon"] as const) {
       `  |  buys ${mean(runs.map((run) => run[name].buys.length)).toFixed(0)}`,
   );
 }
+console.log("\nwhere the SOL went, by distance under the 12h high (0-5%, 5-10%, 10-20%, 20-30%, 30%+):");
+for (const name of ["timer", "talon"] as const) {
+  console.log(`${name.padEnd(6)} ${BANDS.map((_, i) => pct(mean(runs.map((run) => run[name].bands[i]!)))).join("  ")}`);
+}
+console.log("\nthe money:");
+for (const name of ["timer", "talon"] as const) {
+  console.log(
+    `${name.padEnd(6)} in hand when a fall begins ${mean(runs.map((run) => run[name].handAtFalls)).toFixed(2)} SOL` +
+      `  |  spent on buys ${mean(runs.map((run) => run[name].bought)).toFixed(1)} SOL` +
+      `  |  taken in by sales ${mean(runs.map((run) => run[name].sold)).toFixed(1)} SOL in ${mean(runs.map((run) => merge(run[name].sells, SELL_MERGE_MS).length)).toFixed(0)} runs of sales` +
+      `  |  profit on those sales ${mean(runs.map((run) => run[name].realised)).toFixed(1)} SOL`,
+  );
+}
 console.log("\nwhat the price itself did:");
 for (const name of ["timer", "talon"] as const) {
   console.log(
@@ -284,7 +400,8 @@ const shallower = runs.filter((run) => run.talon.deepestFall < run.timer.deepest
 const lessTime = runs.filter((run) => run.talon.farUnder < run.timer.farUnder).length;
 console.log(
   `talon's deepest fall is the shallower one in ${shallower} of ${SEEDS} markets, and it spends less time far under the high in ${lessTime}.` +
-    ` Its price at the end of the week, against the timer's: ${pct(mean(runs.map((run) => run.talon.end / run.timer.end - 1)))} on average.`,
+    ` Its price at the end of the week, against the timer's: ${pct(mean(runs.map((run) => run.talon.end / run.timer.end - 1)))} on average.` +
+    ` At the lowest point of the deepest fall, its price is ${pct(mean(runs.map(gapAtLow)))} above the timer's on average.`,
 );
 
 // Three days with the week's deepest fall among them, and that fall closer up.
@@ -296,12 +413,16 @@ const from = Math.min(latest, Math.max(earliest, low - (SHOWN_HOURS / 2) * HOUR)
 const days = frameFor(from, SHOWN_HOURS, [picked.timer, picked.talon]);
 const fall = frameFor(low - FALL_BEFORE_HOURS * HOUR, FALL_BEFORE_HOURS + FALL_AFTER_HOURS, [picked.timer, picked.talon]);
 
-const at = (run: Run, t: number) => run.path.reduce((best, point) => (Math.abs(point[0] - t) < Math.abs(best[0] - t) ? point : best))[1];
 const gaps = inside(picked.timer, fall).path.map(([t, price]) => at(picked.talon, t) / price - 1);
 console.log(
   `\ndrawing market ${picked.seed}${asked ? "" : " (closest to the average)"}, hours ${Math.round((from - start) / HOUR)} to ${Math.round((from - start) / HOUR) + SHOWN_HOURS}:` +
     ` timer ${pct(picked.timer.nearHigh)} near the high and talon ${pct(picked.talon.nearHigh)} over its week.` +
-    ` In the picture: ${inside(picked.timer, days).buys.length} timer buys, ${inside(picked.talon, days).buys.length} talon buys.`,
+    ` In the picture: ${inside(picked.timer, days).buys.length} timer buys, ${inside(picked.talon, days).buys.length} talon buys and ${inside(picked.talon, days).sells.length} runs of talon sales.`,
+);
+const inHand = (run: Run) => inside(run, days).hand.map((point) => point[1]);
+console.log(
+  `SOL in hand over those three days: timer at most ${Math.max(...inHand(picked.timer)).toFixed(2)}, talon between ${Math.min(...inHand(picked.talon)).toFixed(1)} and ${Math.max(...inHand(picked.talon)).toFixed(1)}.` +
+    ` Over the week, when a fall begins: timer ${picked.timer.handAtFalls.toFixed(2)}, talon ${picked.talon.handAtFalls.toFixed(1)}.`,
 );
 console.log(
   `its deepest fall: ${pct(picked.timer.deepestFall)} with the timer, ${pct(picked.talon.deepestFall)} with talon.` +
@@ -310,7 +431,12 @@ console.log(
 );
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "../../web");
-writeFileSync(resolve(web, "figure-timer.svg"), drawBuys(picked.timer, days, TIMER_INK));
-writeFileSync(resolve(web, "figure-talon.svg"), drawBuys(picked.talon, days, TALON_INK));
+const shownTrades = [picked.timer, picked.talon].flatMap((run) => [...inside(run, days).buys, ...inside(run, days).sells]);
+const radius = radiusFor(Math.max(...shownTrades.map((trade) => trade.sol)));
+const most = Math.max(...inHand(picked.timer), ...inHand(picked.talon));
+writeFileSync(resolve(web, "figure-timer.svg"), drawTrades(picked.timer, days, TIMER_INK, radius));
+writeFileSync(resolve(web, "figure-talon.svg"), drawTrades(picked.talon, days, TALON_INK, radius));
+writeFileSync(resolve(web, "figure-timer-wallet.svg"), drawWallet(picked.timer, days, TIMER_INK, most));
+writeFileSync(resolve(web, "figure-talon-wallet.svg"), drawWallet(picked.talon, days, TALON_INK, most));
 writeFileSync(resolve(web, "figure-fall.svg"), drawFall(picked.timer, picked.talon, fall));
-console.log(`wrote figure-timer.svg, figure-talon.svg and figure-fall.svg in ${web}`);
+console.log(`wrote figure-timer.svg, figure-talon.svg, their two wallet strips and figure-fall.svg in ${web}`);

@@ -466,7 +466,10 @@ export class TalonEngine {
     this.armedAt[index] = null;
     this.lastFiredAt[index] = t;
 
-    let budget = this.warChest() * Math.min(1, p.tiers[index]!.size * this.dials.sizeScale);
+    const chest = this.warChest();
+    // A young treasury: when a rung's share is smaller than the smallest order worth sending,
+    // it spends that smallest order, so the ladder acts from the first fees on.
+    let budget = Math.max(chest * Math.min(1, p.tiers[index]!.size * this.dials.sizeScale), Math.min(p.minOrderSol, chest));
     const boughtToday = this.sumSince(this.buyLog, t - DAY, (e) => e.sol);
     const dailyRoom = p.maxDeployFracPerDay * (tr.sol + boughtToday) - boughtToday - this.pendingBuySol;
     budget = Math.min(budget, dailyRoom, p.maxDeploySolPerDay - boughtToday - this.pendingBuySol);

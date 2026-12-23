@@ -60,7 +60,7 @@ export interface FeatureInput {
 }
 
 const MAX_SWINGS = 8;
-const FALLBACK_FIRST_RUNG = 0.06;
+const FALLBACK_FIRST_RUNG = 0.03;
 
 export function extractFeatures(input: FeatureInput): MarketFeatures {
   const { now, series, candles } = input;

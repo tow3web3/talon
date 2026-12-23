@@ -74,7 +74,7 @@ test("never buys when there is no dip", () => {
   h.hold(1, 30);
   h.glide(1, 1.5, 120);
   h.hold(1.5, 60);
-  h.glide(1.5, 1.45, 30); // 3.3% off the high: shallower than the first rung
+  h.glide(1.5, 1.47, 30); // 2% off the high: shallower than the first rung
   assert.equal(h.bought(), 0);
   assert.equal(h.engine.view().status, "PERCHED");
 });
@@ -82,23 +82,51 @@ test("never buys when there is no dip", () => {
 test("a deeper dip spends more, rung by rung", () => {
   const shallow = new Harness({ seedSol: 10 });
   shallow.hold(1, 30);
-  shallow.glide(1, 0.93, 60); // 7%: first rung only
-  shallow.hold(0.93, 20);
+  shallow.glide(1, 0.96, 60); // 4%: first rung only
+  shallow.hold(0.96, 20);
 
   const deep = new Harness({ seedSol: 10 });
   deep.hold(1, 30);
-  deep.glide(1, 0.78, 60); // 22%: four rungs
+  deep.glide(1, 0.78, 60); // 22%: six rungs
   deep.hold(0.78, 20);
 
   const tiersHit = (h: Harness) => new Set(h.fills.map((f) => f.tier)).size;
   assert.equal(tiersHit(shallow), 1);
-  assert.equal(tiersHit(deep), 4);
-  assert.ok(shallow.bought() > 0.15 && shallow.bought() < 0.25, `first rung spends about 2% of the chest, got ${shallow.bought()}`);
-  assert.ok(deep.bought() > 10 * shallow.bought(), "four rungs spend far more than one");
+  assert.equal(tiersHit(deep), 6);
+  assert.ok(shallow.bought() > 0.08 && shallow.bought() < 0.12, `first rung spends about 1% of the chest, got ${shallow.bought()}`);
+  assert.ok(deep.bought() > 10 * shallow.bought(), "six rungs spend far more than one");
 
   // Each successive rung commits more SOL than the one before.
-  const perTier = [1, 2, 3, 4].map((tier) => deep.fills.filter((f) => f.tier === tier).reduce((s, f) => s + f.sol, 0));
+  const perTier = [1, 2, 3, 4, 5, 6].map((tier) => deep.fills.filter((f) => f.tier === tier).reduce((s, f) => s + f.sol, 0));
   for (let i = 1; i < perTier.length; i++) assert.ok(perTier[i]! > perTier[i - 1]!, `rung ${i + 1} outspends rung ${i}`);
+});
+
+test("the ladder deepens and grows from the first rung to the last", () => {
+  const { tiers } = new TalonEngine().params;
+  assert.equal(tiers.length, 7);
+  assert.ok(tiers[0]!.depth <= 0.03, "the first rung is shallow enough to be reached on an ordinary day");
+  for (let i = 1; i < tiers.length; i++) {
+    assert.ok(tiers[i]!.depth > tiers[i - 1]!.depth);
+    assert.ok(tiers[i]!.size > tiers[i - 1]!.size);
+  }
+});
+
+test("a young treasury buys the smallest order rather than nothing", () => {
+  // 0.1 SOL to spend: the first rung's 1% share would be 0.001 SOL, under the smallest order.
+  const h = new Harness({ seedSol: 0.13 });
+  h.hold(1, 30);
+  h.glide(1, 0.96, 60);
+  h.hold(0.96, 20);
+  const min = h.engine.params.minOrderSol;
+  assert.equal(h.fills.length, 1);
+  assert.ok(Math.abs(h.bought() - min) < 1e-9, `spent ${h.bought()}, the smallest order is ${min}`);
+
+  // With less than one smallest order to spend, it waits for fees.
+  const empty = new Harness({ seedSol: 0.035 });
+  empty.hold(1, 30);
+  empty.glide(1, 0.9, 60);
+  empty.hold(0.9, 20);
+  assert.equal(empty.bought(), 0);
 });
 
 test("waits for a free fall to slow before buying", () => {

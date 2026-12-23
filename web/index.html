@@ -82,7 +82,7 @@
                 <dd><span id="now-price">0</span> SOL <span class="dim" id="now-change"></span></dd>
               </div>
               <div>
-                <dt>Under the 12h high</dt>
+                <dt>Under the 4h high</dt>
                 <dd id="now-drawdown">0%</dd>
               </div>
               <div>
@@ -116,7 +116,8 @@
                 A fee buyback normally spends the fees as they come in, every few minutes, wherever the price
                 happens to be: at the top, in the middle of a pump, when the chart needs no help. When the price
                 then falls, the wallet is empty. talon holds the fees until the price has fallen, and saves the
-                biggest buys for the deepest falls.
+                biggest buys for the deepest falls. When the price has recovered it sells part of what it bought,
+                and the SOL waits for the next fall.
               </p>
             </div>
           </div>
@@ -133,14 +134,23 @@
                 loading="lazy"
                 alt="Three days of a simulated price chart. The timer buyback's 432 small buys form an unbroken line of dots along the whole price curve, the peaks included."
               />
+              <p class="strip-cap"><span>SOL in hand</span><span>never above 0.14</span></p>
+              <img
+                class="strip"
+                src="figure-timer-wallet.svg"
+                width="600"
+                height="64"
+                loading="lazy"
+                alt="The SOL the timer buyback holds over the same three days: a flat line at zero, because it spends every fee within ten minutes."
+              />
               <dl class="kv">
                 <div>
                   <dt>Spent within 10% of the high</dt>
                   <dd>47%</dd>
                 </div>
                 <div>
-                  <dt>Average buy, under the 12h high</dt>
-                  <dd>12%</dd>
+                  <dt>In hand when a fall begins</dt>
+                  <dd>0.06 SOL</dd>
                 </div>
                 <div>
                   <dt>Buys in a week</dt>
@@ -151,30 +161,111 @@
             <figure class="cell">
               <figcaption class="head">
                 <h3>talon</h3>
-                <p class="cap"><span class="dot dot-talon" aria-hidden="true"></span>bigger dot, bigger buy</p>
+                <p class="cap">
+                  <span class="dot dot-talon" aria-hidden="true"></span>bought
+                  <span class="dot dot-sold dot-gap" aria-hidden="true"></span>sold
+                </p>
               </figcaption>
               <img
                 src="figure-talon.svg"
                 width="600"
                 height="230"
                 loading="lazy"
-                alt="The same three days. talon makes 21 buys, nearly all of them in the falls and the largest near the lowest points."
+                alt="The same three days. talon's 55 buys sit in the falls and grow as each fall deepens. Its 14 runs of sales sit on the rises that follow."
+              />
+              <p class="strip-cap"><span>SOL in hand</span><span>21.7 to 40.7</span></p>
+              <img
+                class="strip"
+                src="figure-talon-wallet.svg"
+                width="600"
+                height="64"
+                loading="lazy"
+                alt="The SOL talon holds over the same three days, on the same scale: between 21.7 and 40.7 SOL. It steps down at each fall and builds back on each rise."
               />
               <dl class="kv">
                 <div>
                   <dt>Spent within 10% of the high</dt>
-                  <dd>16%</dd>
+                  <dd>26%</dd>
                 </div>
                 <div>
-                  <dt>Average buy, under the 12h high</dt>
-                  <dd>17%</dd>
+                  <dt>In hand when a fall begins</dt>
+                  <dd>26 SOL</dd>
                 </div>
                 <div>
                   <dt>Buys in a week</dt>
-                  <dd>73</dd>
+                  <dd>137</dd>
                 </div>
               </dl>
             </figure>
+          </div>
+          <div class="row row-halves versus">
+            <figure class="cell">
+              <figcaption class="head">
+                <h3>Where the SOL was spent</h3>
+                <p class="cap">by distance under the high</p>
+              </figcaption>
+              <dl class="spend">
+                <div>
+                  <dt>0 to 5% under</dt>
+                  <dd><span class="who">timer</span><span class="track"><i class="timer" style="--v: 25"></i><b>25.0%</b></span></dd>
+                  <dd><span class="who">talon</span><span class="track"><i class="talon" style="--v: 7.5"></i><b>7.5%</b></span></dd>
+                </div>
+                <div>
+                  <dt>5 to 10% under</dt>
+                  <dd><span class="who">timer</span><span class="track"><i class="timer" style="--v: 21.6"></i><b>21.6%</b></span></dd>
+                  <dd><span class="who">talon</span><span class="track"><i class="talon" style="--v: 18.3"></i><b>18.3%</b></span></dd>
+                </div>
+                <div>
+                  <dt>10 to 20% under</dt>
+                  <dd><span class="who">timer</span><span class="track"><i class="timer" style="--v: 35.8"></i><b>35.8%</b></span></dd>
+                  <dd><span class="who">talon</span><span class="track"><i class="talon" style="--v: 50.3"></i><b>50.3%</b></span></dd>
+                </div>
+                <div>
+                  <dt>20 to 30% under</dt>
+                  <dd><span class="who">timer</span><span class="track"><i class="timer" style="--v: 14.9"></i><b>14.9%</b></span></dd>
+                  <dd><span class="who">talon</span><span class="track"><i class="talon" style="--v: 21.1"></i><b>21.1%</b></span></dd>
+                </div>
+                <div>
+                  <dt>More than 30% under</dt>
+                  <dd><span class="who">timer</span><span class="track"><i class="timer" style="--v: 2.7"></i><b>2.7%</b></span></dd>
+                  <dd><span class="who">talon</span><span class="track"><i class="talon" style="--v: 2.9"></i><b>2.9%</b></span></dd>
+                </div>
+              </dl>
+              <p class="note">
+                Each bar is a share of that bot's buying. A timer spends a quarter of the fees within 5% of the
+                high, where the chart needs no help. talon spends 7.5% there, and seven tenths of its SOL once the
+                price is 10% to 30% down.
+              </p>
+            </figure>
+            <div class="cell">
+              <div class="head">
+                <h3>With the same fees</h3>
+                <p class="cap">88 SOL each, one week</p>
+              </div>
+              <dl class="kv kv-pair">
+                <div>
+                  <dt>Bought back</dt>
+                  <dd>111.5 SOL <span class="sub">87.9 on a timer</span></dd>
+                </div>
+                <div>
+                  <dt>Sold into rises</dt>
+                  <dd>62.2 SOL <span class="sub">a timer never sells</span></dd>
+                </div>
+                <div>
+                  <dt>Profit on those sales</dt>
+                  <dd>10.4 SOL <span class="sub">none on a timer</span></dd>
+                </div>
+                <div>
+                  <dt>Treasury worth at the end</dt>
+                  <dd>92.6 SOL <span class="sub">93.6 on a timer</span></dd>
+                </div>
+              </dl>
+              <p class="note">
+                Once the price has recovered, talon sells part of what it bought, never at a loss, and keeps the
+                SOL for the next fall. That is how 88 SOL of fees paid for 111 SOL of buying. It did not leave
+                the treasury worth more: a timer that never sells ended the week 1 SOL ahead.
+              </p>
+            </div>
           </div>
           <div class="row row-halves versus">
             <figure class="cell">
@@ -190,11 +281,12 @@
                 width="600"
                 height="230"
                 loading="lazy"
-                alt="Seven hours around the deepest fall of those three days, with the price under each bot on the same axes. talon's buys arrive as the price falls. Its price then runs just above the timer's through the bottom, about 2% higher at the lowest point, and the two lines meet again a few hours later."
+                alt="Seven hours around the deepest fall of those three days, with the price under each bot on the same axes. The two lines run almost on top of each other. talon's largest buy lands at the bottom, where its price is about 1% above the timer's, and the lines cross back and forth before and after."
               />
               <p class="note">
-                The deepest fall of those three days, closer up. The bars are talon's buys, and the shaded band is
-                how far its price sits above the timer's: about 2% at the lowest point.
+                The deepest fall of those three days, closer up. The bars are talon's buys, and the shaded band
+                is where its price sits above the timer's: about 1% at the lowest point, and no lasting gap
+                before or after.
               </p>
             </figure>
             <div class="cell">
@@ -205,21 +297,22 @@
               <dl class="kv kv-pair">
                 <div>
                   <dt>Deepest fall of the week</dt>
-                  <dd>35.4% <span class="sub">36.4% on a timer</span></dd>
+                  <dd>35.2% <span class="sub">36.4% on a timer</span></dd>
                 </div>
                 <div>
                   <dt>Time more than 20% under the high</dt>
-                  <dd>17.4% <span class="sub">20.8% on a timer</span></dd>
+                  <dd>17.6% <span class="sub">20.8% on a timer</span></dd>
                 </div>
                 <div>
                   <dt>Price at the end of the week</dt>
-                  <dd>the same <span class="sub">within 0.3%</span></dd>
+                  <dd>the same <span class="sub">within 0.4%</span></dd>
                 </div>
               </dl>
               <p class="note">
-                talon's buys land while the price is falling, so the fall stops a little higher and the price
-                spends less time far under its high: in 23 of the 24 markets. The effect is small, because the
-                fees are small next to the trading. It softens the falls. It does not hold a chart up.
+                talon's buys land while the price is falling, so the fall stops a little higher, in 23 of the 24
+                markets, and the price spends less time far under its high, in all 24. The effect is small,
+                because the fees are small next to the trading. It softens the falls. It does not hold a chart
+                up.
               </p>
             </div>
           </div>
@@ -228,9 +321,11 @@
               <p class="note note-wide">
                 A simulation, not a track record: 24 made-up markets of one week each, with the same fees going to
                 both bots, 0.75% of every trade, which is pump.fun's rate for a token of that size. The charts show
-                three days of the market closest to the average. Buying at better moments did not leave the
-                treasury worth more: both ended about equal, and so did the price. What changes is when the buying
-                arrives, and how deep the falls go. Reproduce it with <code>npm run compare</code> from the
+                three days of the market closest to the average. "The high" is the highest price of the 12 hours
+                before, the same yardstick for both bots. Buying at better moments did not leave the treasury
+                worth more: both ended about equal, and so did the price. What changes is when the buying
+                arrives, and how deep the falls go. Reproduce it with <code>npm run compare</code> and
+                <code>npm run figure</code> from the
                 <a href="https://github.com/tow3web3/talon" data-link="github" target="_blank" rel="noopener">source code</a>.
               </p>
             </div>
@@ -257,11 +352,11 @@
               </p>
             </li>
             <li class="cell">
-              <p class="fact-figure">5 levels</p>
+              <p class="fact-figure">7 levels</p>
               <h3>Bigger dips, bigger buys</h3>
               <p>
-                From 2% of the treasury on a small dip to 40% on a deep one. Near the high it buys nothing. A daily
-                cap keeps part of the treasury in reserve.
+                From 1% of the treasury on a 3% dip to 45% on a deep one: about 17 buy orders a day in simulation.
+                At the high it buys nothing. A daily cap keeps part of the treasury in reserve.
               </p>
             </li>
             <li class="cell">
@@ -276,7 +371,7 @@
               <p class="fact-figure">4,000 hours</p>
               <h3>Tested before it trades</h3>
               <p>
-                Run through more than 4,000 hours of simulated markets, with 100 automated tests on its rules: no
+                Run through more than 4,000 hours of simulated markets, with 102 automated tests on its rules: no
                 selling at a loss, no buying without a dip, hard caps on size. Its orders were then sent for real on
                 Solana, in small test amounts: buys, sells and fee collections all went through.
               </p>
@@ -301,7 +396,7 @@
             <ul class="key" aria-label="Chart key">
               <li><span class="mk mk-buy" aria-hidden="true"></span>bot bought</li>
               <li><span class="mk mk-sell" aria-hidden="true"></span>bot sold</li>
-              <li><span class="mk mk-high" aria-hidden="true"></span>12h high</li>
+              <li><span class="mk mk-high" aria-hidden="true"></span>4h high</li>
               <li><span class="mk mk-level" aria-hidden="true"></span>buy levels</li>
               <li>times in UTC</li>
             </ul>
@@ -319,7 +414,7 @@
               <thead>
                 <tr>
                   <th scope="col">Level</th>
-                  <th scope="col" class="num">Under the 12h high</th>
+                  <th scope="col" class="num">Under the 4h high</th>
                   <th scope="col" class="num">Spends</th>
                 </tr>
               </thead>
@@ -401,7 +496,7 @@
               <span class="step-n">2</span>
               <h3>The bot waits</h3>
               <p>
-                It tracks how far the price sits under its highest point of the last 12 hours. Near the high, it does
+                It tracks how far the price sits under its highest point of the last four hours. Near the high, it does
                 nothing.
               </p>
             </li>
@@ -409,7 +504,7 @@
               <span class="step-n">3</span>
               <h3>It buys the fall</h3>
               <p>
-                Five buy levels sit under the high. Each one is deeper and spends more. If the price is still dropping
+                Seven buy levels sit under the high, the first one 3% down. Each one is deeper and spends more. If the price is still dropping
                 fast, the bot waits for it to slow, then buys in slices.
               </p>
             </li>
@@ -490,7 +585,7 @@
               </div>
               <div>
                 <dt>Tests</dt>
-                <dd>100</dd>
+                <dd>102</dd>
               </div>
             </dl>
           </div>
@@ -589,6 +684,10 @@
                 timer, but both treasuries ended up worth about the same.
               </li>
               <li>It cannot stop a crash. The treasury is small next to the market.</li>
+              <li>
+                If the price only falls, every dip it buys is followed by a lower one, and the treasury loses
+                value. Buying small dips often means more of it is spent on the way down.
+              </li>
               <li>No trading, no fees. If volume dries up, the bot has nothing to spend.</li>
               <li>When the bot sells, another holder is buying. The profit goes back into buying, but it is still a sale.</li>
               <li>

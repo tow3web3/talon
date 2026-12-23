@@ -25,7 +25,7 @@ export interface Params {
   autoVolScale: boolean;
   /**
    * Volatility (per square-root minute) at which rungs sit at their nominal depth.
-   * The default is a token that typically moves about 10% over the 12-hour lookback.
+   * The default is a token that typically moves about 10% in 12 hours.
    */
   volRefPerMin: number;
   volWindowMin: number;
@@ -87,23 +87,29 @@ export interface Tunables {
 }
 
 export const DEFAULT_PARAMS: Params = {
+  // Seven rungs. The shallow ones are small and come round often, so the bot is seen at
+  // work within the hour. The deep ones are rare and carry most of the money.
   tiers: [
-    { depth: 0.06, size: 0.02 },
-    { depth: 0.1, size: 0.05 },
-    { depth: 0.14, size: 0.12 },
-    { depth: 0.19, size: 0.25 },
-    { depth: 0.25, size: 0.4 },
+    { depth: 0.03, size: 0.01 },
+    { depth: 0.055, size: 0.02 },
+    { depth: 0.085, size: 0.05 },
+    { depth: 0.12, size: 0.1 },
+    { depth: 0.16, size: 0.2 },
+    { depth: 0.205, size: 0.32 },
+    { depth: 0.26, size: 0.45 },
   ],
-  lookbackMin: 720,
+  // Four hours: after a fall the reference high comes down with the price, so the ladder
+  // goes back to work on the new range instead of staying silent for half a day.
+  lookbackMin: 240,
   warmupMin: 15,
   rearmFrac: 0.5,
-  rungCooldownMin: 45,
+  rungCooldownMin: 15,
 
   autoVolScale: true,
   volRefPerMin: 0.00373,
   volWindowMin: 120,
   volScaleMin: 0.6,
-  volScaleMax: 3,
+  volScaleMax: 2,
 
   knifeWindowSec: 90,
   knifeSigmas: 3,
@@ -112,11 +118,11 @@ export const DEFAULT_PARAMS: Params = {
 
   maxBuyImpact: 0.015,
   buySliceIntervalSec: 15,
-  maxDeployFracPerDay: 0.6,
+  maxDeployFracPerDay: 0.9,
   maxOrderSol: Infinity,
   maxDeploySolPerDay: Infinity,
-  reserveSol: 0.05,
-  minOrderSol: 0.02,
+  reserveSol: 0.03,
+  minOrderSol: 0.01,
 
   maxSellBoost: 3,
   maxSellImpact: 0.004,

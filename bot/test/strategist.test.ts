@@ -358,7 +358,7 @@ test("every review is handed computed readings and the strategist's graded recor
   const last = contexts[contexts.length - 1]!;
   assert.ok(last.features.historyHours > 5.9);
   assert.ok(last.features.swings.length > 0);
-  assert.equal(last.features.dips.reachedRung.length, 5);
+  assert.equal(last.features.dips.reachedRung.length, engine.params.tiers.length);
   const graded = last.history.filter((decision) => decision.outcome);
   assert.ok(graded.length >= 5, "an unchanged call is still written down and graded every half hour");
   assert.ok(graded.every((decision) => Number.isFinite(decision.outcome!.ret) && decision.outcome!.minutes >= 60));

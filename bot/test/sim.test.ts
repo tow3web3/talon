@@ -54,7 +54,7 @@ for (const seed of [1, 2, 3, 4, 5, 6]) {
       const fill = event.fill;
       if (fill.side === "buy") {
         // The shallowest a first rung can ever sit: lowest volatility scale times lowest strategist scale.
-        const shallowest = 0.06 * sim.engine.params.volScaleMin * 0.6;
+        const shallowest = sim.engine.params.tiers[0]!.depth * sim.engine.params.volScaleMin * 0.6;
         const drawdown = 1 - sim.market.price / Math.max(high.value, price);
         assert.ok(drawdown >= shallowest * 0.5, `bought only ${(drawdown * 100).toFixed(1)}% under the high`);
       } else {

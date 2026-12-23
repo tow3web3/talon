@@ -25,7 +25,7 @@ function indexAt(series, t) {
 
 /**
  * The price chart: one line, the bot's buys as up-triangles under it, its sells as
- * down-triangles over it, a dashed line at the 12-hour high that falls are measured from,
+ * down-triangles over it, a dashed line at the 4-hour high that falls are measured from,
  * and a dotted line at each buy level under that high.
  */
 export function createChart(canvas, tooltip) {
@@ -156,7 +156,7 @@ export function createChart(canvas, tooltip) {
       ctx.strokeStyle = DIM;
       hline(hy, PAD.left, right);
       ctx.setLineDash([]);
-      label("12h high", PAD.left + 4, hy - 10, DIM);
+      label("4h high", PAD.left + 4, hy - 10, DIM);
     }
 
     // The line, with a faint wash under it.

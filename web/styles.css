@@ -1234,6 +1234,100 @@ button.button {
   background: var(--accent);
 }
 
+.dot-sold {
+  background: var(--sell);
+}
+
+/* Under each picture, on the same time axis: the SOL that bot had in hand. */
+.strip-cap {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 6px;
+  font: 400 0.875rem/1.3 var(--mono);
+  color: var(--text-3);
+}
+
+.strip-cap span:last-child {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.versus img.strip {
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Where each bot's SOL went: one group per distance under the high, a bar per bot. */
+.spend {
+  margin: 0;
+}
+
+.spend > div {
+  display: grid;
+  grid-template-columns: 11.5em 1fr;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font: 400 0.9375rem/1.5 var(--mono);
+}
+
+.spend > div:last-child {
+  border-bottom: 0;
+}
+
+.spend dt {
+  grid-row: span 2;
+  color: var(--text-2);
+}
+
+.spend dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+}
+
+.spend .who {
+  flex: none;
+  width: 3.2em;
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+
+.spend .track {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The longest bar, 50.3%, takes 78% of the track, which leaves room for its figure. */
+.spend i {
+  flex: none;
+  width: calc(var(--v) * 1.55%);
+  min-width: 2px;
+  height: 10px;
+  border-radius: 0 4px 4px 0;
+}
+
+.spend i.timer {
+  background: var(--text-2);
+}
+
+.spend i.talon {
+  background: var(--accent);
+}
+
+.spend b {
+  font-weight: 400;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- the strategist's record ---------- */
 
 .record {
@@ -1400,6 +1494,15 @@ button.button {
   .foot {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
+  }
+
+  /* The distance sits on its own line, over the two bars. */
+  .spend > div {
+    grid-template-columns: 1fr;
+  }
+
+  .spend dt {
+    grid-row: auto;
   }
 }
 

@@ -35,7 +35,12 @@ interface Row {
   deepestFall: number;
   /** Share of the time the price spent more than 20% under its 12-hour high. */
   farUnder: number;
+  /** When each order was placed, in hours from the start. The slices of one order count once. */
+  orderHours: number[];
 }
+
+/** Buys this close together are slices of one order. */
+const SAME_ORDER_MS = 5 * 60_000;
 
 /** Optional engine overrides for tuning runs, e.g. TALON_PARAMS='{"lookbackMin":360}'. */
 const params = JSON.parse(process.env.TALON_PARAMS ?? "{}");
@@ -50,8 +55,12 @@ async function runTalon(seed: number): Promise<Row> {
   let ticks = 0;
   let nearHigh = 0;
   let deep = 0;
+  let startedAt: number | null = null;
+  let lastBuyAt = -Infinity;
+  const orderHours: number[] = [];
   sim.runtime.on((event) => {
     if (event.type === "tick") {
+      startedAt ??= event.t;
       high.push(event.t, event.price);
       falls.push(event.t, event.price);
       priceSum += event.price;
@@ -60,6 +69,8 @@ async function runTalon(seed: number): Promise<Row> {
       const depth = 1 - event.fill.price / high.value;
       if (depth < 0.1) nearHigh += event.fill.sol;
       if (depth > 0.3) deep += event.fill.sol;
+      if (event.fill.t - lastBuyAt > SAME_ORDER_MS) orderHours.push((event.fill.t - (startedAt ?? event.fill.t)) / 3_600_000);
+      lastBuyAt = event.fill.t;
     }
   });
   await sim.advance(days * 24);
@@ -79,6 +90,7 @@ async function runTalon(seed: number): Promise<Row> {
     sells: tr.sells,
     deepestFall: falls.deepest,
     farUnder: falls.farShare,
+    orderHours,
   };
 }
 
@@ -129,6 +141,7 @@ async function runInterval(seed: number, buyBack: boolean): Promise<Row> {
     sells: 0,
     deepestFall: falls.deepest,
     farUnder: falls.farShare,
+    orderHours: [],
   };
 }
 
@@ -170,3 +183,16 @@ console.log(`${seeds} simulated markets, ${days} days each\n`);
 line("talon", talon);
 line("interval", interval);
 line("none", none);
+
+// How soon and how often talon is seen buying.
+const active = talon.filter((r) => r.orderHours.length > 1);
+if (active.length) {
+  const longestWait = (hours: number[]) => Math.max(...hours.slice(1).map((hour, i) => hour - hours[i]!));
+  console.log(
+    `\ntalon's pace: ${(mean(active.map((r) => r.orderHours.length)) / days).toFixed(1)} buy orders a day` +
+      `, the first ${mean(active.map((r) => r.orderHours[0]!)).toFixed(1)} hours after it starts` +
+      `, the longest wait between two ${mean(active.map((r) => longestWait(r.orderHours))).toFixed(1)} hours on average` +
+      ` (${Math.max(...active.map((r) => longestWait(r.orderHours))).toFixed(1)} at worst).` +
+      ` The slices of one order count once.`,
+  );
+}
