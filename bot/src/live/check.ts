@@ -9,7 +9,7 @@ try {
 
 try {
   const settings = readLiveSettings({ ...process.env, LIVE_SEND: undefined });
-  const { chain, first } = await openChain(settings);
+  const { chain, first } = await openChain(settings, (line) => console.log(line));
   for (const line of describe(settings, chain, first)) console.log(line);
 
   const waiting = chain.feeRoute === "none" ? 0 : await chain.claimable();

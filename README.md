@@ -250,7 +250,7 @@ faster than real time, with the website on top.
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 102 tests. |
+| `npm test` | The 109 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -282,7 +282,10 @@ The simplest way to make it the creator is to create the token from it: step 3.
    contents anywhere, and never commit it (`bot/keys/` is git-ignored).
 2. **Get an RPC endpoint.** A dedicated Solana mainnet endpoint from any provider. The public
    one is rate-limited and drops transactions. The bot makes one request per price reading,
-   about 520,000 a month at the default five seconds, plus a handful per order.
+   about 520,000 a month at the default five seconds, plus a handful per order. A plan that
+   runs out answers every request with an error, and the bot then sees nothing: give it a
+   second endpoint in `RPC_BACKUP_URL` (a free public one will do). It takes over when the
+   first refuses or cannot be reached, and the bot goes back to the first a minute later.
 3. **Point the creator fees at the wallet.** For a new token, create it from the wallet: see
    [Create the token](#create-the-token) below. For a token that already exists, use the
    site's "add your token" page: paste the token's address and the bot wallet's public
@@ -293,7 +296,8 @@ The simplest way to make it the creator is to create the token from it: step 3.
    is refused with "sharing config can only be updated once". Read the address back
    character by character before you sign. `npm run check` then prints the share that
    reaches the wallet and whether the split is locked.
-4. **Fill in `bot/.env`:** `MODE=live`, `TOKEN_MINT`, `RPC_URL`, `KEYPAIR_PATH=keys/talon.json`.
+4. **Fill in `bot/.env`:** `MODE=live`, `TOKEN_MINT`, `RPC_URL`, `KEYPAIR_PATH=keys/talon.json`,
+   and `RPC_BACKUP_URL` if you have a second endpoint.
 5. **Check.** `npm run check` reads the chain and prints the market, what the wallet holds and
    who receives the creator fees. It prices a small order and, if the wallet holds a little
    SOL, simulates a buy, the matching sell and a fee collection. Nothing is signed or sent.
@@ -460,7 +464,7 @@ bot/
   src/live/      pump.fun execution, token creation, fee routing, wallet, saved state, preflight check
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          102 tests
+  test/          109 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
 docs/            how the strategist works, and how to host the bot

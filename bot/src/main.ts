@@ -117,7 +117,7 @@ if (mode === "sim") {
  */
 async function runLive(): Promise<void> {
   const settings = readLiveSettings(env);
-  const { chain, first } = await openChain(settings);
+  const { chain, first } = await openChain(settings, log);
   const mint = settings.mint.toBase58();
   const kind = settings.send ? "live" : "rehearsal";
 

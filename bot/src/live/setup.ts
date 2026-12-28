@@ -1,12 +1,15 @@
 import { resolve } from "node:path";
-import { Connection, PublicKey, type Keypair } from "@solana/web3.js";
+import { PublicKey, type Connection, type Keypair } from "@solana/web3.js";
 import type { MarketState } from "./chain";
 import { PumpChain } from "./pump";
+import { backupUrls, connect } from "./rpc";
 import { loadKeypair } from "./wallet";
 
 export interface LiveSettings {
   mint: PublicKey;
   rpcUrl: string;
+  /** Endpoints that stand in when the main one refuses or cannot be reached. */
+  rpcBackupUrls: string[];
   /** True only when the operator asked for real transactions. */
   send: boolean;
   owner: PublicKey;
@@ -55,6 +58,7 @@ export function readLiveSettings(env: Env): LiveSettings {
   return {
     mint: address(env.TOKEN_MINT, "TOKEN_MINT"),
     rpcUrl: env.RPC_URL,
+    rpcBackupUrls: backupUrls(env.RPC_BACKUP_URL),
     send,
     owner,
     signer,
@@ -69,8 +73,8 @@ export function readLiveSettings(env: Env): LiveSettings {
   };
 }
 
-export async function openChain(settings: LiveSettings): Promise<{ connection: Connection; chain: PumpChain; first: MarketState | null }> {
-  const connection = new Connection(settings.rpcUrl, { commitment: "confirmed" });
+export async function openChain(settings: LiveSettings, log?: (line: string) => void): Promise<{ connection: Connection; chain: PumpChain; first: MarketState | null }> {
+  const connection = connect([settings.rpcUrl, ...settings.rpcBackupUrls], log);
   const chain = await PumpChain.open({
     connection,
     mint: settings.mint,

@@ -2,9 +2,10 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { OnlinePumpSdk } from "@pump-fun/pump-sdk";
-import { Connection, LAMPORTS_PER_SOL, PublicKey, type Keypair } from "@solana/web3.js";
+import { LAMPORTS_PER_SOL, PublicKey, type Connection, type Keypair } from "@solana/web3.js";
 import { UnknownOutcomeError } from "./chain";
 import { PumpChain } from "./pump";
+import { backupUrls, connect } from "./rpc";
 import { checkMetadata, createInstructions, fingerprint, readLaunchPlan, runCreate, setEnvValue, tokenExists, uploadMetadata, type LaunchPlan } from "./token";
 import { expectedTries, grindKeypair } from "./vanity";
 import { loadKeypair, saveKeypair } from "./wallet";
@@ -116,7 +117,7 @@ async function main(): Promise<void> {
 
   const mintKeypair = tokenAddress(resolve(env.MINT_KEYPAIR_PATH ?? "keys/mint.json"), plan.addressEnding);
   const mint = mintKeypair.publicKey;
-  const connection = new Connection(env.RPC_URL || PUBLIC_RPC, { commitment: "confirmed" });
+  const connection = connect([env.RPC_URL || PUBLIC_RPC, ...backupUrls(env.RPC_BACKUP_URL)], (line) => console.log(line));
 
   if (await tokenExists(connection, mint)) {
     console.log(`${plan.name} already exists: https://pump.fun/coin/${mint.toBase58()}\n`);
