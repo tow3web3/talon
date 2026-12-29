@@ -110,7 +110,9 @@ export class LiveVenue implements Venue {
     // Never try to sell more than the wallet holds.
     const available = this.send && this.state ? Math.min(tokens, this.state.walletTokens) : tokens;
     if (!(available > 0)) return null;
-    const attempt = await this.attempt("sell", (run) => this.chain.sell(available, run), 0);
+    // A rehearsal's tokens are pretend ones: the sale can be simulated only if the real wallet holds them too.
+    const held = this.state !== null && this.state.walletTokens >= available;
+    const attempt = await this.attempt("sell", (run) => this.chain.sell(available, run), 0, held);
     if (!attempt) return null;
 
     if (!this.send) return attempt.quote;
@@ -138,9 +140,9 @@ export class LiveVenue implements Venue {
   }
 
   /** Runs one order as far as this venue is allowed to take it. Null when it did not go through. */
-  private async attempt(what: string, run: (run: Run) => Promise<Attempt>, needsSol: number): Promise<Attempt | null> {
-    // A rehearsal simulates when the real wallet could pay for the order, and only builds it otherwise.
-    const funded = this.state !== null && this.state.walletSol > needsSol + 0.01;
+  private async attempt(what: string, run: (run: Run) => Promise<Attempt>, needsSol: number, holdsWhatItSells = true): Promise<Attempt | null> {
+    // A rehearsal simulates when the real wallet could carry the order out, and only builds it otherwise.
+    const funded = holdsWhatItSells && this.state !== null && this.state.walletSol > needsSol + 0.01;
     const mode: Run = this.send ? "send" : funded ? "simulate" : "build";
     let attempt: Attempt;
     try {

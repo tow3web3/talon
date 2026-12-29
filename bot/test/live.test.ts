@@ -128,6 +128,21 @@ test("a rehearsal simulates when the wallet could pay, and only builds when it c
   assert.ok(fill && fill.tokens > 0, "still booked, so an unfunded rehearsal shows what the bot would do");
 });
 
+test("a rehearsal only builds a sale of tokens the real wallet does not hold", async () => {
+  const pretend = setup({ send: false });
+  await pretend.venue.nextTick();
+  const fill = await pretend.venue.sell(1000);
+  assert.deepEqual(runs(pretend.chain), ["build"], "the wallet holds none: a simulation could only fail");
+  assert.ok(fill && fill.sol > 0, "still booked at the quoted price");
+  assert.doesNotMatch(pretend.notes.join("\n"), /would fail/);
+
+  const held = setup({ send: false });
+  held.chain.state!.walletTokens = 1000;
+  await held.venue.nextTick();
+  await held.venue.sell(1000);
+  assert.deepEqual(runs(held.chain), ["simulate"]);
+});
+
 test("a rehearsal counts fees as they build up, once each", async () => {
   const { chain, venue } = setup({ send: false });
   await venue.nextTick();

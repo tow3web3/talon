@@ -253,7 +253,7 @@ faster than real time, with the website on top.
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 199 tests. |
+| `npm test` | The 200 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -448,8 +448,12 @@ Read this before you trust it with money.
   That was a flaw in the selling rules, not the market: in a pool far larger than the
   position (about 900 SOL against 0.2), the smallest slice worth selling was more than the 8% of
   the holdings allowed in an hour, so no sale could ever go out. The rule is changed (see
-  "Selling" above) and has two tests. That is one afternoon on one rising token, with
-  pretend money: it shows the bot buying dips on a live market, not that it makes money.
+  "Selling" above) and has two tests. With the new rule the same token was rehearsed
+  again that evening, for two hours: nine buys at dips of 7% to 20%, and a first sale, 0.012
+  SOL at 21% over that lot's cost. The position ended worth about half more than it had
+  cost, on a token that kept rising. That is one day on one rising token, with pretend
+  money: it shows the bot buying dips and taking a first profit on a live market, not that
+  it makes money.
 - **Several tokens from one wallet: reviewed twice, rehearsed, never sent** (29 December
   2026). Two independent reviews tried to break the per-token books. The first found that
   a stranger's transaction could have had one token credited with another's fees, and that
@@ -466,7 +470,12 @@ Read this before you trust it with money.
   routed 100% to the wallet under a locked split, and refused one whose fees go elsewhere,
   one that routes half, and an address that is not a pump.fun token. The site's page was
   driven in a browser against that bot and against a stand-in answering as a bot that
-  sends. No real order has been sent in this mode, no fee has been collected through it, no
+  sends. It then ran for two hours on a server, behind its proxy, with three tokens side by
+  side, each on its own pretend treasury: the one that moved was traded (the rehearsal
+  above), the two quiet ones were left alone. Asked from outside, the limits held: a seventh
+  request to connect within the hour was refused, a forged forwarding header changed
+  nothing, an oversized request and a twenty-first stream were turned away. No real order
+  has been sent in this mode, no fee has been collected through it, no
   payout triggered by a third party has been seen on-chain by it, and the books have never
   had to keep two real treasuries apart. That needs a round of real tests on throwaway
   tokens before anyone else's fees are taken.
@@ -513,7 +522,7 @@ bot/
   src/service/   several tokens from one wallet: per-token books, the token list, the supervisor
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          199 tests
+  test/          200 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
 docs/            how the strategist works, how to host the bot, how to run it for several tokens
