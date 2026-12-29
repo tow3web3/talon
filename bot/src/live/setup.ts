@@ -5,8 +5,8 @@ import { PumpChain } from "./pump";
 import { backupUrls, connect } from "./rpc";
 import { loadKeypair } from "./wallet";
 
-export interface LiveSettings {
-  mint: PublicKey;
+/** Everything live trading needs that does not depend on which token is traded. */
+export interface WalletSettings {
   rpcUrl: string;
   /** Endpoints that stand in when the main one refuses or cannot be reached. */
   rpcBackupUrls: string[];
@@ -22,6 +22,23 @@ export interface LiveSettings {
   stateDir: string;
   stopFile: string;
   pollSec: number;
+}
+
+export interface LiveSettings extends WalletSettings {
+  mint: PublicKey;
+}
+
+/** One wallet trading several tokens. */
+export interface ServiceSettings extends WalletSettings {
+  /** The operator's own token, when it exists yet. */
+  home: PublicKey | null;
+  maxTokens: number;
+  /** The share of a token's creator fees that must reach the wallet, in basis points. */
+  minShareBps: number;
+  /** Seconds between two readings of tokens other than the home one, which take turns. */
+  turnSec: number;
+  /** Seconds between strategist reviews of a token other than the home one. */
+  reviewSec: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -42,10 +59,8 @@ function positive(env: Env, name: string, fallback: number): number {
   return value;
 }
 
-/** Reads the live settings from the environment. Throws with a plain message on anything missing or malformed. */
-export function readLiveSettings(env: Env): LiveSettings {
-  if (!env.TOKEN_MINT) throw new Error("MODE=live needs TOKEN_MINT, the mint address of the token.");
-  if (!env.RPC_URL) throw new Error("MODE=live needs RPC_URL, the address of a Solana mainnet RPC endpoint.");
+function readWalletSettings(env: Env, mode: string): WalletSettings {
+  if (!env.RPC_URL) throw new Error(`MODE=${mode} needs RPC_URL, the address of a Solana mainnet RPC endpoint.`);
 
   const send = env.LIVE_SEND === "1";
   const signer = env.KEYPAIR_PATH ? loadKeypair(resolve(env.KEYPAIR_PATH)) : undefined;
@@ -56,7 +71,6 @@ export function readLiveSettings(env: Env): LiveSettings {
 
   const stateDir = resolve(env.STATE_DIR ?? "data");
   return {
-    mint: address(env.TOKEN_MINT, "TOKEN_MINT"),
     rpcUrl: env.RPC_URL,
     rpcBackupUrls: backupUrls(env.RPC_BACKUP_URL),
     send,
@@ -70,6 +84,26 @@ export function readLiveSettings(env: Env): LiveSettings {
     stateDir,
     stopFile: resolve(env.STOP_FILE ?? `${stateDir}/STOP`),
     pollSec: positive(env, "POLL_SEC", 5),
+  };
+}
+
+/** Reads the live settings from the environment. Throws with a plain message on anything missing or malformed. */
+export function readLiveSettings(env: Env): LiveSettings {
+  if (!env.TOKEN_MINT) throw new Error("MODE=live needs TOKEN_MINT, the mint address of the token.");
+  return { ...readWalletSettings(env, "live"), mint: address(env.TOKEN_MINT, "TOKEN_MINT") };
+}
+
+/** Reads the settings for one wallet trading several tokens. `TOKEN_MINT`, when set, is the operator's own token. */
+export function readServiceSettings(env: Env): ServiceSettings {
+  const share = positive(env, "MIN_FEE_SHARE_PCT", 100);
+  if (share > 100) throw new Error(`MIN_FEE_SHARE_PCT is a percentage, at most 100 (got "${env.MIN_FEE_SHARE_PCT}").`);
+  return {
+    ...readWalletSettings(env, "service"),
+    home: env.TOKEN_MINT ? address(env.TOKEN_MINT, "TOKEN_MINT") : null,
+    maxTokens: Math.floor(positive(env, "MAX_TOKENS", 20)),
+    minShareBps: Math.round(share * 100),
+    turnSec: positive(env, "TURN_SEC", 5),
+    reviewSec: positive(env, "SERVICE_REVIEW_SEC", 1800),
   };
 }
 

@@ -247,10 +247,11 @@ faster than real time, with the website on top.
 | `npm run sim` | Made-up market, the real rules, site on http://localhost:8787. |
 | `npm run paper` | Real prices for `TOKEN_MINT` from DexScreener, pretend money, no orders sent. |
 | `npm run live` | pump.fun on mainnet. A rehearsal unless `LIVE_SEND=1` (see [Go live](#go-live)). |
+| `npm run service` | Live mode for several tokens from one wallet (see [Several tokens](#several-tokens)). |
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 109 tests. |
+| `npm test` | The 197 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -313,6 +314,19 @@ The simplest way to make it the creator is to create the token from it: step 3.
 8. **Publish.** Run the bot on a machine that stays up: [docs/hosting.md](docs/hosting.md)
    sets up a server with `https` in a few commands. Put its address in `apiUrl` in
    `web/config.js` together with `contract` and `wallet`, and deploy the site.
+
+### Several tokens
+
+`npm run service` runs the same bot for your token and for the tokens of creators who route
+their creator fees to your wallet from the site's "add your token" page. One wallet trades
+them all. The bot keeps a balance per token, built from the wallet's own transaction
+history, and refuses any buy larger than the token's own balance: fees from one token never
+buy another. SOL that somebody else sends the wallet counts as a token's only when pump.fun's
+own program recorded it as that token's creator fees, and no buy is sent while the wallet
+holds less than the balances add up to. A token is connected by one request to the bot,
+and only if the chain says all its fees reach the wallet under a split that is locked.
+[docs/service.md](docs/service.md) has the rules, the settings, the running costs, and what
+to settle before opening it to other people's money.
 
 ### Create the token
 
@@ -423,10 +437,35 @@ Read this before you trust it with money.
   bot's warm-up. Claude paused all buying in its first review, but the engine had placed one
   0.05 SOL order three seconds earlier, on its default settings. That order of events is
   fixed: see "The strategist goes first" above. It is one hour on one token, not a record.
-- **One token per process.** Running it for several tokens needs per-token accounting
-  (ideally one wallet per token), which does not exist yet. The site's Tokens page is the
-  front end only. Its Add-your-token page really routes a token's fees, to the wallet of a
-  bot you run yourself: there is no hosted service behind it.
+- **Rehearsed for three hours on a server, on an actively traded token** (29 December
+  2026): live prices, Claude as the strategist, pretend money, nothing sent. Claude's first
+  review came right at the end of the warm-up, before any order, and 30 reviews followed.
+  The bot placed seven buys, each simulated against the chain and accepted, at dips of 6%
+  to 11% under the 4-hour high, for 0.185 of its 2 pretend SOL. It sold nothing: the price
+  never cleared its profit margin before the end. The position was then worth about 30%
+  more than it had cost, on a token that rose 34% in its last hour. That is one afternoon
+  on one rising token, with pretend money: it shows the bot buying dips on a live market,
+  not that it makes money.
+- **Several tokens from one wallet: reviewed twice, rehearsed, never sent** (29 December
+  2026). Two independent reviews tried to break the per-token books. The first found that
+  a stranger's transaction could have had one token credited with another's fees, and that
+  a buy could have been sent on a balance that was out of date. The books were rewritten
+  around what pump.fun's own program records about each fee payout. The second found no
+  way left to pay for one token's buy with another's SOL, but found that a payout recorded
+  in another currency could have diverted a token's fees to the wallet's unassigned SOL,
+  that one malformed request stopped the bot, and several smaller gaps. All of it is fixed,
+  and the findings that could move money each have a test. None of it had run with real
+  money. The books were replayed over the bot wallet's whole real history, 25 transactions,
+  five of them fee payouts whose recorded amount matched the wallet's gain to the lamport:
+  the balances added up to the wallet exactly. `npm run service` was then rehearsed on
+  mainnet with sending off. Asked through its API, it connected a token whose fees are
+  routed 100% to the wallet under a locked split, and refused one whose fees go elsewhere,
+  one that routes half, and an address that is not a pump.fun token. The site's page was
+  driven in a browser against that bot and against a stand-in answering as a bot that
+  sends. No real order has been sent in this mode, no fee has been collected through it, no
+  payout triggered by a third party has been seen on-chain by it, and the books have never
+  had to keep two real treasuries apart. That needs a round of real tests on throwaway
+  tokens before anyone else's fees are taken.
 - **No proof of an edge.** See the table at the top: better-timed buys, slightly shallower
   falls, about the same treasury and the same price a week later. The simulator is a toy.
   A rehearsal on a real token is the next real evidence.
@@ -439,10 +478,15 @@ falls back to a built-in demo, the same engine compiled for the browser, when no
 
 The "add your token" page reads a pump.fun token straight from Solana and routes its creator
 fees to a bot's wallet, in one transaction the creator signs in their own browser wallet.
-It runs entirely in the visitor's browser. Its logic is `bot/src/live/route.ts`, the same
-code the tests cover, compiled into `web/route.js`. It reads the chain through `rpcUrl` in
-`web/config.js` when one is set, and through a public endpoint otherwise. It never offers
-this site's own wallet for somebody else's token unless `serviceOpen` is set.
+The routing runs entirely in the visitor's browser. Its logic is `bot/src/live/route.ts`,
+the same code the tests cover, compiled into `web/route.js`. It reads the chain through
+`rpcUrl` in `web/config.js` when one is set, and through a public endpoint otherwise.
+
+The page offers this site's own wallet for somebody else's token only when `serviceOpen` is
+set and the bot at `apiUrl` answers that it trades from that wallet, sends real orders, and
+has room. It then asks the bot to connect the token once the routing has confirmed. The
+Tokens page lists what the bot says it trades, and `index.html?token=<address>` is that
+token's board.
 
 Everything that changes at launch is in [`web/config.js`](web/config.js): ticker, contract
 address, wallet, API address and links. No rebuild is needed after editing it.
@@ -462,12 +506,13 @@ bot/
   src/core/      the engine, its parameters, the loop that ties everything together
   src/brain/     the strategist: signals, ledger, Claude, risk limits, rulebook
   src/live/      pump.fun execution, token creation, fee routing, wallet, saved state, preflight check
+  src/service/   several tokens from one wallet: per-token books, the token list, the supervisor
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          109 tests
+  test/          197 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
-docs/            how the strategist works, and how to host the bot
+docs/            how the strategist works, how to host the bot, how to run it for several tokens
 ```
 
 ## Tests

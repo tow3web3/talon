@@ -17,8 +17,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # Time to save its books when asked to stop.
-    stop_grace_period: 30s
+    # Time to see an order in flight through to its result and save when asked to stop.
+    stop_grace_period: 200s
     logging:
       options:
         max-size: "10m"

@@ -107,6 +107,11 @@ then read the API and the live stream through Caddy over `https`. They use the n
 `localhost`, for which Caddy signs its own certificate. Getting a certificate for a real
 name is Caddy's standard behaviour and is not part of the tests.
 
+## Several tokens
+
+The same setup runs the bot for several tokens from one wallet: set `MODE=service` in
+`bot/.env`. [service.md](service.md) explains what changes.
+
 ## Without Docker
 
 Nothing here is required. The bot is one process: `npm ci && npm run live` in `bot/`, kept

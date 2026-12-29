@@ -8,10 +8,17 @@ import { TalonEngine } from "./core/engine";
 import { Runtime } from "./core/runtime";
 import { PaperVenue } from "./feeds/paper";
 import { dexVolumeFeed } from "./feeds/volume";
-import { describe, openChain, readLiveSettings } from "./live/setup";
+import { ThriftyBrain } from "./brain/thrifty";
+import { caller, connect, hostOf } from "./live/rpc";
+import { describe, openChain, readLiveSettings, readServiceSettings } from "./live/setup";
 import { StateStore } from "./live/store";
 import { LiveVenue } from "./live/venue";
 import { startServer } from "./server";
+import { WalletBooks } from "./service/books";
+import { ChainHistory } from "./service/history";
+import { describeToken, pumpOpener } from "./service/open";
+import { Registry } from "./service/registry";
+import { Service } from "./service/service";
 import { SimMarket } from "./sim/market";
 
 try {
@@ -25,8 +32,8 @@ const number = (name: string, fallback: number) => (env[name] ? Number(env[name]
 const log = (message: string) => console.log(`${new Date().toISOString().slice(11, 19)}  ${message}`);
 
 const mode = env.MODE ?? "sim";
-if (mode !== "sim" && mode !== "paper" && mode !== "live") {
-  console.error(`Unknown MODE "${mode}". Use sim, paper or live.`);
+if (mode !== "sim" && mode !== "paper" && mode !== "live" && mode !== "service") {
+  console.error(`Unknown MODE "${mode}". Use sim, paper, live or service.`);
   process.exit(1);
 }
 
@@ -71,6 +78,11 @@ if (mode === "sim") {
   }, tickMs);
 } else if (mode === "live") {
   await runLive().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+} else if (mode === "service") {
+  await runService().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
   });
@@ -198,6 +210,139 @@ async function runLive(): Promise<void> {
     if (dirty || Date.now() - savedAt > 60_000) save();
     await new Promise((done) => setTimeout(done, Math.max(0, settings.pollSec * 1000 - (Date.now() - started))));
   }
+}
+
+/**
+ * One wallet, several tokens: the operator's own, and those whose creators routed their
+ * fees to the wallet. Each token trades its own SOL and nothing else. Without LIVE_SEND=1
+ * it is a rehearsal, token by token, with pretend money.
+ */
+async function runService(): Promise<void> {
+  const settings = readServiceSettings(env);
+  const urls = [settings.rpcUrl, ...settings.rpcBackupUrls];
+  const connection = connect(urls, log);
+  const wallet = settings.owner.toBase58();
+  const home = settings.home?.toBase58() ?? null;
+  const stateDir = resolve(settings.stateDir, "service");
+
+  log(settings.send ? "SERVICE, LIVE: real transactions will be sent from the wallet below, for every connected token" : "service rehearsal: nothing will be signed or sent, every token trades pretend money");
+  log(`  wallet        ${wallet}`);
+  log(`  home token    ${home ?? "none yet (set TOKEN_MINT once it exists)"}`);
+  log(`  takes on      up to ${settings.maxTokens} tokens that route ${settings.minShareBps / 100}% of their creator fees to the wallet`);
+  log(`  limits        ${settings.maxOrderSol} SOL per order and ${settings.maxDailyBuySol} SOL of buys per 24h, for each token`);
+  log(`  reads through ${urls.map(hostOf).join(", then ")}`);
+
+  // A rehearsal keeps its own list: a token followed for practice is never traded for real because of it.
+  const registry = new Registry(resolve(stateDir, settings.send ? "tokens.json" : "tokens.rehearsal.json"));
+  // Sending needs to know whose SOL is whose. A rehearsal moves nothing, so it keeps no books.
+  const books = settings.send
+    ? await WalletBooks.open({
+        path: resolve(stateDir, "books.json"),
+        wallet,
+        history: new ChainHistory(caller(urls, { log }), wallet, log),
+        // Tokens already trade: their accounts must be found, not started again from nothing.
+        mustExist: registry.list().length > 0,
+      })
+    : null;
+
+  const hasCredentials = Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN);
+  const choice = env.BRAIN ?? (hasCredentials ? "claude" : "rules");
+  const model = env.TALON_MODEL ?? "claude-opus-5-6";
+  log(choice === "claude" ? `  strategist    Claude (${model}): the home token every ${number("BRAIN_INTERVAL_SEC", 300)} s, the others every ${settings.reviewSec} s once they hold something` : `  strategist    ${choice === "off" ? "none" : "built-in rulebook"}`);
+
+  const service = new Service({
+    wallet,
+    send: settings.send,
+    open: pumpOpener(connection, settings),
+    books,
+    registry,
+    stateDir,
+    home,
+    maxTokens: settings.maxTokens,
+    reservedNames: (env.RESERVED_NAMES ?? "").split(",").map((name) => name.trim()).filter(Boolean),
+    minShareBps: settings.minShareBps,
+    allowUnrouted: env.REHEARSE_UNROUTED === "1",
+    pollMs: settings.pollSec * 1000,
+    gapMs: settings.turnSec * 1000,
+    maxOrderSol: settings.maxOrderSol,
+    maxDailyBuySol: settings.maxDailyBuySol,
+    minClaimSol: settings.minClaimSol,
+    rehearsalSeedSol: number("SEED_SOL", 0),
+    brain: (mint, isHome) => {
+      const tag = `${mint.slice(0, 4)}…${mint.slice(-4)}`;
+      if (choice === "off") return { brain: undefined, intervalSec: settings.reviewSec };
+      if (choice !== "claude") return { brain: new RuleBrain(), intervalSec: isHome ? number("BRAIN_INTERVAL_SEC", 300) : 300 };
+      const claude = new ClaudeBrain({ model, onError: (message) => log(`${tag}: strategist: ${message}`) });
+      return isHome ? { brain: claude, intervalSec: number("BRAIN_INTERVAL_SEC", 300) } : { brain: new ThriftyBrain(claude, new RuleBrain()), intervalSec: settings.reviewSec };
+    },
+    volume: dexVolumeFeed,
+    halted: (mint) => existsSync(settings.stopFile) || existsSync(`${settings.stopFile}.${mint}`),
+    describe: describeToken,
+    log,
+  });
+
+  if (settings.send) {
+    log(`stop switch: create the file ${settings.stopFile} and no further order is sent (add ".<token address>" to the name to stop one token)`);
+    log("starting in 10 seconds. Press Ctrl-C now to abort.");
+    await new Promise((done) => setTimeout(done, 10_000));
+  }
+
+  await service.start();
+  if (books) await levelBooks(books, () => connection.getBalance(settings.owner, "confirmed"), env.SETTLE_BOOKS === "1");
+  let stopping = false;
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      if (stopping) return;
+      stopping = true;
+      // An order already sent is seen through, so what is saved matches what the wallet did.
+      log("stopping: waiting for any order in flight, then saving");
+      void service.stop().then(
+        () => process.exit(0),
+        () => process.exit(1),
+      );
+    });
+  }
+  startServer({ hub: service, port, webDir });
+  const count = service.summary().tokens.length;
+  log(`${settings.send ? "serving" : "rehearsing"} ${count} token${count === 1 ? "" : "s"} on http://localhost:${port}`);
+  await service.run();
+}
+
+/**
+ * Reads the wallet's history into the books and says where they stand against what the
+ * wallet holds. A wallet that holds less than the books stops every buy until it is
+ * explained. With `settle`, a difference that is still there after the history was read
+ * to its end twice, some time apart, goes to the house.
+ */
+async function levelBooks(books: WalletBooks, balance: () => Promise<number>, settle: boolean): Promise<void> {
+  const sol = (lamports: number) => (lamports / 1e9).toFixed(6);
+  const measure = async () => {
+    await books.sync();
+    return books.gap(await balance());
+  };
+  let gap: number;
+  try {
+    gap = await measure();
+  } catch (error) {
+    log(`books: the wallet's history could not be read (${error instanceof Error ? error.message : String(error)}). No buy is sent until it is.`);
+    return;
+  }
+  log(`books: ${sol(books.total() - books.house)} SOL belongs to the connected tokens, ${sol(books.house)} SOL to none`);
+  if (books.spare < 0) log(`books: the tokens are owed ${sol(-books.spare)} SOL more than the wallet can cover once fees held for others are set aside. No buy is sent until that much SOL is added to the wallet.`);
+  if (!gap) return;
+  if (!settle) {
+    const see = 'If it stays so, see "When the books and the wallet disagree" in docs/service.md.';
+    if (gap > 0) log(`books: the wallet holds ${sol(gap)} SOL that its history does not account for yet. It is no token's and is not traded. ${see}`);
+    else log(`books: the wallet holds ${sol(-gap)} SOL less than the books account for. No buy is sent until they agree. ${see}`);
+    return;
+  }
+  // A transaction can reach the wallet's balance a moment before its history: measured twice, some time apart.
+  await new Promise((done) => setTimeout(done, 20_000));
+  await books.sync();
+  const held = await balance();
+  if (books.gap(held) !== gap || !books.current) throw new Error("the difference between the wallet and the books is still moving. Start again without SETTLE_BOOKS, let it settle, then decide.");
+  const booked = books.settle(held);
+  log(`books: ${sol(Math.abs(booked))} SOL ${booked > 0 ? "more" : "less"} in the wallet than the books accounted for, now booked to the house. Remove SETTLE_BOOKS from the settings.`);
 }
 
 function attachLogging(runtime: Runtime): void {

@@ -96,3 +96,28 @@ export function connect(urls: string[], log?: (line: string) => void): Connectio
   if (!backups.length) return new Connection(main, { commitment: "confirmed" });
   return new Connection(main, { commitment: "confirmed", fetch: fetchAcross(urls, { log }) });
 }
+
+/** One plain JSON-RPC request: the method's result, or an error that says what the node answered. */
+export type RpcCall = (method: string, params: unknown[]) => Promise<unknown>;
+
+/**
+ * Plain JSON-RPC over the same endpoints, for answers the Solana library cannot read:
+ * it refuses a whole transaction when its format is newer than the library knows.
+ */
+export function caller(urls: string[], options: AcrossOptions = {}): RpcCall {
+  const [main] = urls;
+  if (!main) throw new Error("no RPC endpoint is configured");
+  const send = urls.length > 1 ? fetchAcross(urls, options) : (options.fetch ?? fetch);
+  let id = 0;
+  return async (method, params) => {
+    const response = await send(main, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+    });
+    if (!response.ok) throw new Error(`${method}: the RPC endpoint answered HTTP ${response.status}`);
+    const answer = (await response.json()) as { result?: unknown; error?: { message?: string } };
+    if (answer.error) throw new Error(`${method}: ${answer.error.message ?? "the RPC endpoint reported an error"}`);
+    return answer.result;
+  };
+}

@@ -11,12 +11,15 @@ window.TALON = {
   wallet: "",
 
   // Opens the hosted service on "Add your token": the wallet above is then offered as the address
-  // other creators route their fees to, for good. Keep it false until you really run the bot on
-  // other people's tokens. It also needs `wallet` and `links.contact`.
+  // other creators route their fees to, for good. Keep it false until the bot at `apiUrl` runs in
+  // service mode and sends real orders (docs/service.md). It also needs `wallet` and a way to
+  // reach you: `links.contact`, `links.telegram` or `links.x`. Even when true, the page only
+  // offers the wallet while that bot answers, trades from that same wallet, and has room.
   serviceOpen: false,
 
   // Where the bot's public API is served, e.g. "https://api.example.com".
   // Empty means "same address as this page". If nothing answers, the home page runs its built-in demo.
+  // In service mode the same address serves the list of connected tokens and each token's board.
   apiUrl: "",
 
   // Optional: a Solana RPC endpoint that "Add your token" reads the chain through. It is visible
@@ -28,7 +31,8 @@ window.TALON = {
   // github: the public source code, linked from "Run it yourself".
   links: { buy: "", x: "", telegram: "", contact: "", github: "https://github.com/tow3web3/talon" },
 
-  // Tokens the bot runs on, listed on the Tokens page. Add one entry per token:
+  // Tokens run by other bots, one bot each, listed on the Tokens page next to the ones the bot at
+  // `apiUrl` reports itself. Add one entry per token:
   //   { name: "talon", ticker: "$talon", mint: "<mint address>", apiUrl: "https://<that token's bot API>" }
   // Only list tokens whose fees really are routed to the bot.
   tokens: [],

@@ -1,5 +1,6 @@
 import {
   OnlinePumpSdk,
+  PUMP_PROGRAM_ID,
   PUMP_SDK,
   bondingCurvePda,
   canonicalPumpPoolPda,
@@ -27,7 +28,7 @@ import {
 import BN from "bn.js";
 import bs58 from "bs58";
 import type { Execution } from "../core/types";
-import { UnknownOutcomeError, type Attempt, type Chain, type FeeRoute, type MarketState, type Run, type WalletChange } from "./chain";
+import { UnknownOutcomeError, UntradableError, type Attempt, type Chain, type FeeRoute, type MarketState, type Run, type WalletChange } from "./chain";
 import { PUMP_LOOKUP_TABLE, explain, fitTransaction } from "./transaction";
 
 export { MAX_TRANSACTION_BYTES, PUMP_LOOKUP_TABLE, explain, fitTransaction } from "./transaction";
@@ -112,15 +113,16 @@ export class PumpChain implements Chain {
     const { connection, mint, owner } = options;
 
     const [mintInfo, curveInfo, poolInfo] = await connection.getMultipleAccountsInfo([mint, chain.curveKey, chain.poolKey], "confirmed");
-    if (!mintInfo) throw new Error(`No token with the address ${mint.toBase58()} on this network.`);
-    if (!mintInfo.owner.equals(TOKEN_PROGRAM_ID) && !mintInfo.owner.equals(TOKEN_2022_PROGRAM_ID)) throw new Error("That address is not a token.");
+    if (!mintInfo) throw new UntradableError(`No token with the address ${mint.toBase58()} on this network.`);
+    if (!mintInfo.owner.equals(TOKEN_PROGRAM_ID) && !mintInfo.owner.equals(TOKEN_2022_PROGRAM_ID)) throw new UntradableError("That address is not a token.");
     chain.tokenProgram = mintInfo.owner;
     chain.scale = 10 ** unpackMint(mint, mintInfo, mintInfo.owner).decimals;
     chain.tokenAccount = getAssociatedTokenAddressSync(mint, owner, true, mintInfo.owner);
 
-    const curve = curveInfo ? PUMP_SDK.decodeBondingCurveNullable(curveInfo) : null;
-    if (!curve) throw new Error("That token was not launched on pump.fun: it has no bonding curve.");
-    if (!isSolLikeQuoteMint(curve.quoteMint)) throw new Error("That token is priced in something other than SOL. Only SOL-priced tokens are supported.");
+    // Only pump.fun's own accounts are decoded: anything else at that address is not a curve.
+    const curve = curveInfo?.owner.equals(PUMP_PROGRAM_ID) ? PUMP_SDK.decodeBondingCurveNullable(curveInfo) : null;
+    if (!curve) throw new UntradableError("That token was not launched on pump.fun: it has no bonding curve.");
+    if (!isSolLikeQuoteMint(curve.quoteMint)) throw new UntradableError("That token is priced in something other than SOL. Only SOL-priced tokens are supported.");
 
     // Fees follow the pool's own creator once the token has graduated.
     const pool = curve.complete && poolInfo ? PUMP_AMM_SDK.decodePool(poolInfo) : null;

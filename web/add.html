@@ -215,9 +215,14 @@
                 <li>
                   <strong>If talon runs it for you.</strong>
                   <span id="contact-note">The hosted service is not open yet.</span>
-                  <span class="actions" id="contact-actions" hidden>
-                    <a class="button button-solid" id="contact" href="#">Send your token</a>
+                  <span class="actions" id="connect-actions" hidden>
+                    <button class="button button-solid" id="connect" type="button">Connect your token</button>
+                    <a class="textlink" id="board-link" href="#" hidden>See its board</a>
                   </span>
+                  <p class="check-message" id="connect-message" role="status" aria-live="polite"></p>
+                  <p class="field-note" id="contact-line" hidden>
+                    A question first? <a id="contact" href="#">Reach the team</a>.
+                  </p>
                 </li>
               </ul>
             </div>
@@ -231,9 +236,17 @@
               <p class="cap">commitments</p>
             </div>
             <ul class="list">
-              <li><strong>Fees from your token buy your token.</strong> They are never spent on another one.</li>
+              <li>
+                <strong>Fees from your token buy your token.</strong> They are never spent on another one. The bot
+                keeps a separate account for each token, built from the wallet's own transaction history, and
+                refuses any buy larger than that token's share.
+              </li>
               <li><strong>It buys dips, not tops.</strong> Seven levels under the 4-hour high, bigger buys on deeper dips.</li>
-              <li><strong>An AI tunes it.</strong> Every few minutes Claude reads about 600 live figures and adjusts the bot, inside fixed limits.</li>
+              <li>
+                <strong>An AI tunes it.</strong> Claude reads about 600 live figures and adjusts the bot, inside
+                fixed limits: every 5 minutes on talon's own token, every 30 minutes on a connected token once it
+                has fees to work with. Between reviews the bot's fixed rules watch the price every few seconds.
+              </li>
               <li><strong>It sells only at a profit,</strong> a little at a time, and that SOL goes back into buying your token.</li>
               <li><strong>No fake volume.</strong> The bot trades on a signal, never to pad the numbers.</li>
               <li><strong>Everything is public.</strong> The wallet, every trade and every note, on a board for your token.</li>
@@ -257,9 +270,18 @@
                 you route to receives the fees for good.
               </li>
               <li>
-                <strong>With the hosted service, the wallet is ours.</strong> Fees routed to it are spent by the
-                bot under the rules on this site, and you cannot withdraw them. Run the bot yourself and the
-                wallet stays yours.
+                <strong>With the hosted service, the wallet is ours.</strong> Your fees, and the tokens bought
+                with them, stay in talon's wallet. The bot spends them under the rules on this site and you
+                cannot withdraw them. The code keeps each token's money apart, but the key belongs to talon's
+                team: you are trusting it. Run the bot yourself and the wallet stays yours.
+              </li>
+              <li>
+                <strong>If the service stops, the routing stays.</strong> The split is locked, so your token's
+                fees would keep going to talon's wallet with no bot spending them.
+              </li>
+              <li>
+                <strong>What it costs.</strong> talon takes no cut. Your token's fees pay the network fees of
+                its own trades, and nothing else.
               </li>
               <li>
                 <strong>There is no live track record yet.</strong> The bot's orders have been tested with real

@@ -1,8 +1,7 @@
 import * as fmt from "./format.js";
-import { $, config, contact, el, initSite, serviceOpen, setText, tokens } from "./site.js";
+import { $, ADDRESS, apiBase, config, connectedCount, contact, el, initSite, service, serviceOpen, setText } from "./site.js";
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
-const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const CREATOR_FEE = 0.005;
 /** A public endpoint that answers web pages without a key. `rpcUrl` in config.js is tried first. */
 const PUBLIC_RPC = "https://solana-rpc.publicnode.com";
@@ -12,11 +11,21 @@ initSite();
 
 /* ---------- who runs the bot ---------- */
 
-setText("service-cap", serviceOpen ? "open" : "not open yet");
-setText("service-count", String(tokens.length));
+/**
+ * Whether talon's wallet can be offered to another token. The config switches the service on,
+ * but the bot has the last word: it must answer, send real orders from that wallet, and have room.
+ */
+let hosted = { open: false, label: serviceOpen ? "checking" : "not open yet", hub: null, known: !serviceOpen };
+setText("service-cap", hosted.label);
 
 /** What the page knows so far. `finished` is set once a routing transaction has confirmed. */
 const state = { mint: "", facts: null, signer: "", review: null, busy: false, finished: false };
+
+async function readService(fresh = false) {
+  hosted = { ...(await service(fresh)), known: true };
+  setText("service-cap", hosted.label);
+  setText("service-count", String(connectedCount(hosted.hub)));
+}
 
 function contactHref() {
   if (!contact.startsWith("mailto:") || !state.mint) return contact;
@@ -27,13 +36,12 @@ function contactHref() {
 
 if (serviceOpen) {
   const link = $("contact");
-  $("contact-actions").hidden = false;
+  $("contact-line").hidden = false;
   link.href = contactHref();
   if (!contact.startsWith("mailto:")) {
     link.target = "_blank";
     link.rel = "noopener";
   }
-  setText("contact-note", "Route the fees above, then send us your token's address. We reply with the date its board goes live.");
 }
 
 /* ---------- the routing code: large, so it loads once the page is up ---------- */
@@ -158,6 +166,7 @@ function forgetToken() {
   $("check-result").hidden = true;
   $("check-note").hidden = true;
   showSignerNote();
+  showConnect();
 }
 
 form.addEventListener("submit", async (event) => {
@@ -184,6 +193,7 @@ form.addEventListener("submit", async (event) => {
     showSignerNote();
     if (serviceOpen) $("contact").href = contactHref();
     prefill();
+    showConnect();
     refresh();
   } catch (error) {
     sayCheck(worded(error) ? error.message : "Could not read the token. Check your connection and try again.", true);
@@ -209,10 +219,10 @@ const routeMessage = $("route-message");
 const sayRoute = (text, isError = false) => sayIn(routeMessage, null, text, isError);
 let filledByPage = "";
 
-/** talon's own wallet is offered for talon's own token, and for any token once the hosted service is open. */
+/** talon's own wallet is offered for talon's own token, and for any token while the hosted service can take one. */
 function prefill() {
   const own = Boolean(config.contract) && state.mint === config.contract;
-  const offer = config.wallet && (own || serviceOpen);
+  const offer = config.wallet && (own || hosted.open);
   if (!offer) {
     if (filledByPage && toInput.value === filledByPage) toInput.value = "";
     filledByPage = "";
@@ -222,7 +232,7 @@ function prefill() {
   if (!toInput.value.trim() || toInput.value === filledByPage) {
     toInput.value = config.wallet;
     filledByPage = config.wallet;
-    toNote.textContent = "talon's bot wallet, filled in for you. Compare it with the wallet shown on the home page before you sign.";
+    toNote.textContent = "talon's bot wallet, filled in for you. Compare it with the wallet shown on the home page before you sign. If you run your own bot, replace it with that bot's wallet.";
   }
 }
 
@@ -231,9 +241,13 @@ function destination() {
   const value = toInput.value.trim();
   if (!value) return { to: "", problem: "" };
   if (!ADDRESS.test(value)) return { to: "", problem: "That is not a Solana address. Paste the wallet's public address." };
-  // The hosted service is closed: talon's wallet only ever trades talon's own token.
-  if (config.wallet && value === config.wallet && !serviceOpen && state.mint !== config.contract) {
-    return { to: "", problem: "That is talon's own bot wallet. It only trades the talon token, so another token's fees sent there would never buy that token. Route to the wallet of a bot you run." };
+  // talon's wallet is only a place to route another token's fees while the bot can take that token on.
+  if (config.wallet && value === config.wallet && !hosted.open && state.mint !== config.contract) {
+    if (!hosted.known) return { to: "", problem: "", waiting: "Asking talon's bot whether it can take a new token." };
+    const why = serviceOpen
+      ? `The hosted service is ${hosted.label}, and routing cannot be undone: fees sent there now would be locked on a wallet whose bot cannot take the token on yet. Try again later, or route to the wallet of a bot you run.`
+      : "It only trades the talon token, so another token's fees sent there would never buy that token. Route to the wallet of a bot you run.";
+    return { to: "", problem: `That is talon's own bot wallet. ${why}` };
   }
   return { to: value, problem: "" };
 }
@@ -340,9 +354,10 @@ async function refresh() {
   confirmBox.checked = false;
   updateSign();
 
-  const { to, problem } = destination();
+  const { to, problem, waiting } = destination();
   if (problem) return sayIn(routeMessage, toInput, problem, true);
   toInput.removeAttribute("aria-invalid");
+  if (waiting) return sayRoute(waiting);
   if (!state.facts) return sayRoute(to || state.signer ? "Check your token in step 1 first." : "");
   if (!to) return sayRoute("Enter the wallet that will receive the fees.");
 
@@ -417,16 +432,117 @@ signButton.addEventListener("click", async () => {
   setText("done-split", outcome.facts.sharing?.locked ? "locked for good" : "not locked");
   $("done-link").href = `https://solscan.io/tx/${outcome.signature}`;
   $("route-result").hidden = false;
+  const toTalon = serviceOpen && routedToTalon(outcome.facts);
   sayRoute(
-    outcome.routed
-      ? "Done. 100% of this token's creator fees now go to that wallet, and the split is locked. Step 3 is all that is left."
-      : "The transaction went through, but the split read back from Solana is not the one that was asked for. It is shown below.",
+    !outcome.routed
+      ? "The transaction went through, but the split read back from Solana is not the one that was asked for. It is shown below."
+      : toTalon
+        ? "Done. 100% of this token's creator fees now go to talon's wallet, and the split is locked. It is being connected to the bot in step 3."
+        : "Done. 100% of this token's creator fees now go to that wallet, and the split is locked. Step 3 is all that is left.",
     !outcome.routed,
   );
   routeMessage.dataset.done = String(outcome.routed);
+  showConnect();
+  // The bot reads the chain itself, and its node can be a few seconds behind the one that confirmed.
+  if (toTalon) connectToken(6);
 });
 
+/* ---------- step 3: connect the token to talon's bot ---------- */
+
+const connectButton = $("connect");
+const connectMessage = $("connect-message");
+const sayConnect = (text, isError = false) => sayIn(connectMessage, null, text, isError);
+let connecting = false;
+
+/** True when every creator fee of this token is paid to talon's wallet. */
+function routedToTalon(facts) {
+  const shares = facts?.sharing?.shares ?? [];
+  return Boolean(config.wallet) && shares.length === 1 && shares[0].address === config.wallet && shares[0].bps === 10_000;
+}
+
+const listedByBot = () => Boolean(state.mint && hosted.hub?.tokens.some((token) => token.mint === state.mint));
+
+/** Step 3 for the hosted service: what is left to do for the token that was checked. */
+function showConnect() {
+  if (!serviceOpen) return;
+  const listed = listedByBot();
+  const routed = routedToTalon(state.facts);
+  $("connect-actions").hidden = !(listed || routed);
+  connectButton.hidden = listed || !routed;
+  const board = $("board-link");
+  board.hidden = !listed;
+  if (listed) board.href = `index.html?token=${state.mint}#board`;
+  if (!listed && !routed && !connecting) {
+    sayConnect("");
+    delete connectMessage.dataset.done;
+  }
+  setText(
+    "contact-note",
+    listed
+      ? "The bot trades this token. Its trades and notes are on its board."
+      : routed
+        ? "This token's creator fees reach talon's wallet. Connect it and the bot starts reading its market within seconds."
+        : hosted.open
+          ? "Nothing to install. Route the fees to talon's wallet in step 2 and your token is connected here."
+          : `The hosted service is ${hosted.label}.`,
+  );
+}
+
+/** Asks the bot to take the token on. The bot checks the routing on-chain itself: this page's word is not taken for it. */
+async function askBot(mint) {
+  try {
+    const response = await fetch(`${apiBase}/api/tokens`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mint }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const body = await response.json().catch(() => null);
+    if (response.ok && body?.ok) return { ok: true };
+    return {
+      ok: false,
+      // The bot read the chain and does not see the routing (yet), or could not read it at all.
+      again: response.status === 422 || response.status >= 500,
+      error: typeof body?.error === "string" ? body.error : "The bot did not answer as expected. Try again in a moment.",
+    };
+  } catch {
+    return { ok: false, again: true, error: "The bot could not be reached. Nothing is lost: the fees wait until the token is connected. Try again in a moment." };
+  }
+}
+
+async function connectToken(tries = 1) {
+  if (connecting || !state.mint) return;
+  const mint = state.mint;
+  connecting = true;
+  connectButton.disabled = true;
+  delete connectMessage.dataset.done;
+  let answer = { ok: false, again: false, error: "" };
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    sayConnect(attempt === 1 ? "Connecting your token to the bot." : "The bot does not see the new routing yet. Asking again.");
+    answer = await askBot(mint);
+    if (answer.ok || !answer.again || attempt === tries) break;
+    await new Promise((done) => setTimeout(done, 4000));
+  }
+  if (answer.ok) await readService(true);
+  connecting = false;
+  connectButton.disabled = false;
+  if (state.mint !== mint) return;
+  showConnect();
+  if (!answer.ok) return sayConnect(answer.error, true);
+  sayConnect("Connected. The bot reads your token's market from now on. It watches for about 15 minutes before its first order, and it can only spend fees your token has earned.");
+  connectMessage.dataset.done = "true";
+}
+
+connectButton.addEventListener("click", () => connectToken());
+
 /* ---------- start ---------- */
+
+readService().then(() => {
+  showConnect();
+  if (state.busy || state.finished) return;
+  prefill();
+  refresh();
+});
 
 function start() {
   showWallets();

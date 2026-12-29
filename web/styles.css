@@ -144,6 +144,31 @@ main {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* The strip that says the page is showing another token's board. */
+.viewing {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px 24px;
+  padding: 12px var(--pad);
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.viewing[hidden] {
+  display: none;
+}
+
+.viewing strong {
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.viewing a {
+  color: var(--text);
+}
+
 /* ---------- shared pieces ---------- */
 
 .head {
@@ -1407,6 +1432,7 @@ button.button {
     border-inline: 0;
   }
 
+  .viewing,
   .row-hero,
   .row-three,
   .row-four,

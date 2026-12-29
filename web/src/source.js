@@ -1,6 +1,7 @@
 /**
  * Where the board's numbers come from. Two sources with the same shape:
- *   - the bot's public API (a snapshot, then a live stream of events)
+ *   - the bot's public API (a snapshot, then a live stream of events), for the site's own
+ *     token or, when the bot trades several, for the one named by its address
  *   - the built-in demo: the same engine running on a made-up market, in this tab
  * Each returns { rawUrl, state(), subscribe(onUpdate, onEvent) }. rawUrl is the bot's public
  * JSON, or null for the demo.
@@ -9,16 +10,17 @@
 const DEMO_SPEED = 120; // simulated seconds per real second
 const DEMO_TICK_MS = 250;
 
-async function fetchState(base) {
-  const response = await fetch(`${base}/api/state`, { signal: AbortSignal.timeout(3000), cache: "no-store" });
+async function fetchState(base, query) {
+  const response = await fetch(`${base}/api/state${query}`, { signal: AbortSignal.timeout(3000), cache: "no-store" });
   if (!response.ok) throw new Error(`state ${response.status}`);
   const state = await response.json();
   if (!state || typeof state.mode !== "string" || !Array.isArray(state.series)) throw new Error("not a talon bot");
   return state;
 }
 
-async function connectBot(base) {
-  let state = await fetchState(base);
+async function connectBot(base, mint) {
+  const query = mint ? `?mint=${encodeURIComponent(mint)}` : "";
+  let state = await fetchState(base, query);
   const updates = new Set();
   const events = new Set();
   const changed = () => updates.forEach((fn) => fn());
@@ -28,7 +30,7 @@ async function connectBot(base) {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(async () => {
       try {
-        state = await fetchState(base);
+        state = await fetchState(base, query);
         changed();
       } catch {
         // Keep showing the last good state; the next event or poll retries.
@@ -36,7 +38,7 @@ async function connectBot(base) {
     }, 250);
   };
 
-  const stream = new EventSource(`${base}/api/stream`);
+  const stream = new EventSource(`${base}/api/stream${query}`);
   stream.addEventListener("snapshot", (e) => {
     state = JSON.parse(e.data);
     changed();
@@ -61,7 +63,7 @@ async function connectBot(base) {
   setInterval(refresh, 8000);
 
   return {
-    rawUrl: `${base}/api/state`,
+    rawUrl: `${base}/api/state${query}`,
     state: () => state,
     subscribe(onUpdate, onEvent) {
       updates.add(onUpdate);
@@ -108,10 +110,15 @@ async function connectDemo() {
   };
 }
 
-export async function connect(config) {
+/**
+ * The site's own board falls back to the demo when no bot answers. A board asked for by
+ * token address shows that token or nothing: a made-up market must never stand in for it.
+ */
+export async function connect(config, mint = "") {
   const base = (config.apiUrl || "").replace(/\/+$/, "");
+  if (mint) return connectBot(base, mint);
   try {
-    return await connectBot(base);
+    return await connectBot(base, "");
   } catch {
     return connectDemo();
   }

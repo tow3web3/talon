@@ -12,6 +12,7 @@
     "sim": "MODE=sim tsx src/main.ts",
     "paper": "MODE=paper tsx src/main.ts",
     "live": "MODE=live tsx src/main.ts",
+    "service": "MODE=service tsx src/main.ts",
     "check": "tsx src/live/check.ts",
     "keygen": "tsx src/live/keygen.ts",
     "launch": "tsx src/live/launch.ts",

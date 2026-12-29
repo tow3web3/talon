@@ -1,12 +1,12 @@
 import * as fmt from "./format.js";
-import { $, el, externalLink, initSite, renderList, setText, tokens } from "./site.js";
+import { $, apiBase, connectedCount, el, externalLink, initSite, readHub, renderList, setText, tokens } from "./site.js";
 
 const REFRESH_MS = 15_000;
 const MODE_TAG = { sim: "simulated", paper: "practice run" };
 
 initSite();
 
-/** Reads one token's public board from its bot. Returns null when the bot does not answer. */
+/** Reads one token's public board from its own bot. Returns null when the bot does not answer. */
 async function read(token) {
   const base = (token.apiUrl || "").replace(/\/+$/, "");
   if (!base) return null;
@@ -20,22 +20,49 @@ async function read(token) {
   }
 }
 
+/** A token from the bot's own list, in the shape the table is drawn from. */
+function fromHub(entry, hub) {
+  const token = { mint: entry.mint, name: entry.name, ticker: entry.ticker, wallet: hub.wallet, board: `index.html?token=${entry.mint}#board` };
+  if (!entry.status) return { token, state: null, problem: "not readable right now" };
+  return {
+    token,
+    state: {
+      mode: entry.mode,
+      status: entry.status,
+      t: entry.updatedAt,
+      drawdown: entry.drawdown,
+      treasury: {
+        sol: entry.treasurySol,
+        tokenValueSol: entry.positionSol,
+        feesClaimedSol: entry.feesClaimedSol,
+        buys: entry.buys,
+        sells: entry.sells,
+        realizedPnlSol: entry.realizedPnlSol,
+        unrealizedPnlSol: entry.unrealizedPnlSol ?? 0,
+      },
+    },
+  };
+}
+
 function cell(text, className = "num") {
   return el("td", className, text);
 }
 
-function row({ token, state }) {
+function row({ token, state, problem }) {
   const tr = el("tr");
   const name = el("th");
   name.scope = "row";
-  name.append(
-    el("span", "token-name", token.name || token.ticker || fmt.shortAddress(token.mint)),
-    el("span", "token-sub", [token.ticker, fmt.shortAddress(token.mint)].filter(Boolean).join("  ")),
-  );
+  const title = token.name || token.ticker || fmt.shortAddress(token.mint);
+  // A token the bot lists links to its own board.
+  const label = token.board ? el("a", "token-name", title) : el("span", "token-name", title);
+  if (token.board) label.href = token.board;
+  // A token with no name is listed by its address, which is then not repeated under it.
+  const address = token.name || token.ticker ? fmt.shortAddress(token.mint) : "";
+  name.append(label, el("span", "token-sub", [token.name ? token.ticker : "", address].filter(Boolean).join("  ") || "no name listed yet"));
   tr.append(name);
 
   if (!state) {
-    const status = cell("offline", "");
+    const status = cell(problem ?? "offline", "");
     status.colSpan = 7;
     status.classList.add("dim");
     tr.append(status);
@@ -64,26 +91,35 @@ function row({ token, state }) {
 }
 
 async function refresh() {
-  const rows = await Promise.all(tokens.map(async (token) => ({ token, state: await read(token) })));
+  // The bot's own list first, then any token listed by hand in the config that the bot does not know.
+  const hub = await readHub(true);
+  const listed = new Set((hub?.tokens ?? []).map((entry) => entry.mint));
+  const rows = [
+    ...(hub?.tokens ?? []).map((entry) => fromHub(entry, hub)),
+    ...(await Promise.all(tokens.filter((token) => !listed.has(token.mint)).map(async (token) => ({ token, state: await read(token) })))),
+  ];
+  const count = connectedCount(hub);
 
   // Totals count real money only: practice runs and simulations are listed but not added up.
   const live = rows.filter((r) => r.state?.mode === "live");
-  setText("total-tokens", String(tokens.length));
+  setText("total-tokens", String(count));
   setText("total-fees", fmt.sol(live.reduce((sum, r) => sum + r.state.treasury.feesClaimedSol, 0)));
   setText("total-buys", live.reduce((sum, r) => sum + r.state.treasury.buys, 0).toLocaleString("en-US"));
   setText("total-sells", live.reduce((sum, r) => sum + r.state.treasury.sells, 0).toLocaleString("en-US"));
 
-  setText("list-cap", tokens.length === 1 ? "1 token" : `${tokens.length} tokens`);
-  $("table-wrap").hidden = tokens.length === 0;
-  $("empty").hidden = tokens.length > 0;
+  setText("list-cap", count === 1 ? "1 token" : `${count} tokens`);
+  $("table-wrap").hidden = count === 0;
+  $("empty").hidden = count > 0;
   renderList(
     $("tokens"),
     rows,
-    rows.map((r) => `${r.token.mint}:${r.state ? `${r.state.status}${r.state.t}` : "off"}`).join("|"),
+    rows.map((r) => `${r.token.mint}:${r.token.name ?? ""}:${r.state ? `${r.state.status}${r.state.t}` : "off"}`).join("|"),
     row,
     null,
   );
 }
 
-refresh();
-if (tokens.length) setInterval(refresh, REFRESH_MS);
+// The list can grow while the page is open, so it is read again as long as there is a bot to ask.
+refresh().then(async () => {
+  if (tokens.length || apiBase || (await readHub())) setInterval(refresh, REFRESH_MS);
+});

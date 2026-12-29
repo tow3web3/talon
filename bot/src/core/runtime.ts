@@ -195,6 +195,13 @@ export class Runtime {
     return true;
   }
 
+  /** Creator fees that reached the wallet without the bot asking for them: someone else triggered the payout. */
+  creditFees(sol: number): void {
+    if (!(sol > 0)) return;
+    this.engine.onFees(sol);
+    this.emit({ type: "fees", t: this.lastTick?.t ?? Date.now(), sol });
+  }
+
   snapshot(): Snapshot {
     const view = this.engine.view();
     const tr = this.engine.treasury;

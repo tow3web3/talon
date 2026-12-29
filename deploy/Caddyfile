@@ -1,7 +1,7 @@
 # Caddy gets and renews the https certificate for this address by itself.
 {$API_DOMAIN} {
-	# The full snapshot compresses well. The live stream is passed through untouched.
-	@state path /api/state
+	# The full snapshot and the token list compress well. The live stream is passed through untouched.
+	@state path /api/state /api/tokens
 	encode @state gzip
 
 	reverse_proxy bot:8787 {

@@ -1,6 +1,6 @@
 import { createChart } from "./chart.js";
 import * as fmt from "./format.js";
-import { $, config, copyOnClick, el, externalLink, initSite, renderList, serviceOpen, setText, ticker, tokens } from "./site.js";
+import { $, ADDRESS, config, connectedCount, copyOnClick, el, externalLink, initSite, readHub, renderList, service, setText, ticker } from "./site.js";
 import { connect } from "./source.js";
 
 /* ---------- words ---------- */
@@ -43,16 +43,21 @@ const MERGE_MS = 10 * 60_000;
 
 initSite();
 
-if (config.contract) {
+// `?token=<address>` turns the live parts of this page into the board of another token the bot trades.
+const asked = new URLSearchParams(location.search).get("token") ?? "";
+const viewed = ADDRESS.test(asked) && asked !== config.contract ? asked : "";
+const shownContract = viewed || config.contract;
+
+if (shownContract) {
   const button = $("contract");
   const value = $("contract-value");
   button.disabled = false;
-  button.setAttribute("aria-label", `Copy the contract address ${config.contract}`);
-  value.textContent = fmt.shortAddress(config.contract);
-  copyOnClick(button, value, config.contract);
+  button.setAttribute("aria-label", `Copy the contract address ${shownContract}`);
+  value.textContent = fmt.shortAddress(shownContract);
+  copyOnClick(button, value, shownContract);
 }
 
-if (config.links?.buy) {
+if (config.links?.buy && !viewed) {
   const buy = $("buy-link");
   buy.href = config.links.buy;
   buy.textContent = `Buy ${ticker}`;
@@ -61,14 +66,35 @@ if (config.links?.buy) {
   buy.hidden = false;
 }
 
-if (config.wallet) {
+function showWallet(address) {
   const wallet = $("wallet");
+  if (!address || !wallet.hidden) return;
   wallet.hidden = false;
-  wallet.append("Wallet: ", externalLink(`https://solscan.io/account/${config.wallet}`, fmt.shortAddress(config.wallet)));
+  wallet.append("Wallet: ", externalLink(`https://solscan.io/account/${address}`, fmt.shortAddress(address)));
+}
+if (!viewed) showWallet(config.wallet);
+
+if (viewed) {
+  // Names come from a public listing and are shown as plain text, never as markup.
+  const name = (entry) => (entry?.name ? `${entry.name}${entry.ticker ? ` (${entry.ticker})` : ""}` : entry?.ticker || fmt.shortAddress(viewed));
+  const say = (entry) => {
+    setText("viewing-name", name(entry));
+    setText("t-ticker", entry?.ticker || "tokens");
+    document.title = `${name(entry)}: its board on talon`;
+  };
+  $("viewing").hidden = false;
+  say(null);
+  readHub().then((hub) => {
+    const entry = hub?.tokens.find((token) => token.mint === viewed);
+    if (entry) say(entry);
+    showWallet(hub?.wallet);
+  });
 }
 
-setText("service-cap", serviceOpen ? "open" : "not open yet");
-setText("service-count", String(tokens.length));
+service().then(({ label, hub }) => {
+  setText("service-cap", label);
+  setText("service-count", String(connectedCount(hub)));
+});
 
 /* ---------- the board ---------- */
 
@@ -327,7 +353,7 @@ function render(state) {
 
 async function start() {
   try {
-    const source = await connect(config);
+    const source = await connect(config, viewed);
     if (source.rawUrl) {
       const raw = $("raw-link");
       raw.href = source.rawUrl;
@@ -338,7 +364,13 @@ async function start() {
   } catch (error) {
     console.error(error);
     setText("mode-tag", "offline");
-    setText("board-note", "The board could not load. Refresh the page to try again.");
+    if (viewed) setText("viewing-text", `No board to show for ${fmt.shortAddress(viewed)}.`);
+    setText(
+      "board-note",
+      viewed
+        ? "No board for this token: the bot does not trade it, or it is not answering right now. Check the address, or refresh the page to try again."
+        : "The board could not load. Refresh the page to try again.",
+    );
   }
 }
 

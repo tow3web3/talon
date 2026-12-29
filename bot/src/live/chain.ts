@@ -72,6 +72,14 @@ export interface Chain {
  * Thrown when a transaction was sent and either its fate, or what it did to the wallet,
  * could not be established. The books can no longer be trusted, so trading must stop.
  */
+/** A token this bot cannot trade, said in words fit for the token's creator. Anything else thrown while reading a token is a breakdown. */
+export class UntradableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UntradableError";
+  }
+}
+
 export class UnknownOutcomeError extends Error {
   constructor(
     readonly signature: string,
