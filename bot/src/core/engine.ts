@@ -524,11 +524,17 @@ export class TalonEngine {
 
     const tr = this.treasury;
     const soldThisHour = this.sumSince(this.sellLog, t - HOUR, (e) => e.tokens);
-    const hourlyRoom = p.maxSellFracPerHour * (tr.tokens + soldThisHour) - soldThisHour;
+    // A share of the holdings per hour. Small holdings would never reach the smallest order
+    // that way, so an hour with no sale yet always has room for one smallest order.
+    const share = p.maxSellFracPerHour * (tr.tokens + soldThisHour) - soldThisHour;
+    const smallest = (p.minOrderSol / price) * (1 + 1e-9);
+    const hourlyRoom = soldThisHour === 0 ? Math.max(share, smallest) : share;
     const tokens = Math.min(Math.min(this.sellCredit, impactCap) / price, hourlyRoom, sellable.tokens);
-    // Wait until the slice is worth a transaction, unless it is simply everything left to sell.
+    // Wait until the slice is worth a transaction, unless waiting cannot make it any bigger:
+    // it is everything left to sell, or everything this hour allows.
     const worthIt = Math.max(p.minOrderSol, tick.solReserve * p.minSellPoolFrac);
-    if (tokens * price < p.minOrderSol || (tokens * price < worthIt && tokens < sellable.tokens)) return null;
+    const full = tokens >= sellable.tokens || tokens >= hourlyRoom;
+    if (tokens * price < p.minOrderSol || (tokens * price < worthIt && !full)) return null;
 
     this.sellCredit -= tokens * price;
     this.lastSellAt = t;

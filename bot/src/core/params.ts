@@ -60,9 +60,9 @@ export interface Params {
   /** Largest price move a single sell slice may cause. */
   maxSellImpact: number;
   sellSliceIntervalSec: number;
-  /** At most this share of the bag may be sold in any rolling hour. */
+  /** At most this share of the bag may be sold in any rolling hour, or one smallest order if that share is less. */
   maxSellFracPerHour: number;
-  /** A sell slice waits until it is worth at least this share of the pool's SOL. */
+  /** A sell slice waits until it is worth at least this share of the pool's SOL, unless the hour allows no more. */
   minSellPoolFrac: number;
   /** Sells only happen while price is within `glideBand` of its high over this window. */
   glideLookbackMin: number;

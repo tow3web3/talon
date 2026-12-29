@@ -42,7 +42,7 @@ falls.
 <table>
   <tr>
     <td width="50%"><b>A buyback on a timer</b><br /><img src="web/figure-timer.svg" alt="Three days of a simulated price chart. The timer's small buys form an unbroken line of dots along the whole curve, peaks included." /><br /><img src="web/figure-timer-wallet.svg" alt="The SOL the timer buyback holds over the same three days: a flat line at zero." /></td>
-    <td width="50%"><b>talon</b><br /><img src="web/figure-talon.svg" alt="The same three days. talon's buys, in orange, sit in the falls and grow as each fall deepens. Its sales, in blue, sit on the rises that follow." /><br /><img src="web/figure-talon-wallet.svg" alt="The SOL talon holds over the same three days, on the same scale: between 21.7 and 40.7 SOL, stepping down at each fall." /></td>
+    <td width="50%"><b>talon</b><br /><img src="web/figure-talon.svg" alt="The same three days. talon's buys, in orange, sit in the falls and grow as each fall deepens. Its sales, in blue, sit on the rises that follow." /><br /><img src="web/figure-talon-wallet.svg" alt="The SOL talon holds over the same three days, on the same scale: between 23.2 and 48.3 SOL, stepping down at each fall." /></td>
   </tr>
 </table>
 
@@ -52,19 +52,19 @@ run twice.
 
 | Over 24 simulated weeks | Timer buyback | talon |
 | --- | ---: | ---: |
-| SOL spent within 10% of the 12-hour high | 47% | **26%** |
-| SOL spent within 5% of it | 25% | **7.5%** |
+| SOL spent within 10% of the 12-hour high | 47% | **25%** |
+| SOL spent within 5% of it | 25% | **7.3%** |
 | SOL in hand when a fall begins | 0.06 | **26** |
 | Buys per week | 1,008 | 137 |
-| SOL spent on buys, from 88 SOL of fees | 87.9 | **111.5** |
+| SOL spent on buys, from 88 SOL of fees | 87.9 | **111.8** |
 | SOL taken in by sales, and the profit in it | never sells | 62.2, profit 10.4 |
-| Deepest fall of the week, under the 12-hour high | 36.4% | **35.2%** |
-| Time the price spent more than 20% under that high | 20.8% | **17.6%** |
+| Deepest fall of the week, under the 12-hour high | 36.4% | **35.0%** |
+| Time the price spent more than 20% under that high | 20.8% | **17.5%** |
 | Price at the end of the week, against the start (median) | ×1.19 | ×1.19 |
-| Treasury worth at the end | 93.6 SOL | 92.6 SOL |
+| Treasury worth at the end | 93.6 SOL | 92.7 SOL |
 
 <p align="center">
-  <img src="web/figure-fall.svg" width="600" alt="Seven hours around the deepest fall of those three days, with the price under each bot on the same axes. talon's buys arrive as the price falls. The two lines run almost on top of each other. talon's largest buy lands at the bottom, where its price is about 1% above the timer's, and the lines cross back and forth before and after." />
+  <img src="web/figure-fall.svg" width="600" alt="Seven hours around the deepest fall of those three days, with the price under each bot on the same axes. talon's buys arrive as the price falls, the largest at the bottom and at the next low. The two lines run close together. At the bottom talon's price is about 2% above the timer's, and the gap closes in the hours that follow." />
 </p>
 
 The deepest fall of those three days, closer up: the price with the timer buyback in grey,
@@ -76,7 +76,7 @@ buying arrives. It lands while the price is falling, so the fall stops a little 
 23 of the 24 markets) and the price spends less time far under its high (in all 24). The
 effect is small, because the fees are small next to the trading: 0.75% of every trade,
 pump.fun's rate for a token of that size. At the lowest point of a fall talon's price sits
-about 1% above the timer's, and there is no lasting gap before or after. It softens the
+about 1.5% above the timer's, and there is no lasting gap before or after. It softens the
 falls. It does not hold a chart up. The market is made up and cannot settle how much of
 this carries over to a real chart. Reproduce the figures and the pictures with
 `npm run compare -- 7 24` and `npm run figure`.
@@ -144,7 +144,9 @@ the price sits under it. Seven rungs sit below that high:
 price is above its cost plus a margin (12% by default), cheapest lots first, only while the
 price is within 3% of its one-hour high, and only as a share of what other traders are net
 buying (10% by default). Sells are sliced too, each moving the price by 0.4% at most, with
-no more than 8% of the holdings sold in any hour. The SOL goes back to the treasury.
+no more than 8% of the holdings sold in any hour. While the holdings are small, 8% of them
+is less than the smallest order (0.01 SOL): the hour then allows one smallest order instead,
+so a small position can still take its profit. The SOL goes back to the treasury.
 
 **Never.** SOL never leaves the treasury except to buy the token. No sell realises a loss.
 The bot never trades to create volume: every order answers a fall or real buying.
@@ -251,7 +253,7 @@ faster than real time, with the website on top.
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 197 tests. |
+| `npm test` | The 199 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -441,11 +443,13 @@ Read this before you trust it with money.
   2026): live prices, Claude as the strategist, pretend money, nothing sent. Claude's first
   review came right at the end of the warm-up, before any order, and 30 reviews followed.
   The bot placed seven buys, each simulated against the chain and accepted, at dips of 6%
-  to 11% under the 4-hour high, for 0.185 of its 2 pretend SOL. It sold nothing: the price
-  never cleared its profit margin before the end. The position was then worth about 30%
-  more than it had cost, on a token that rose 34% in its last hour. That is one afternoon
-  on one rising token, with pretend money: it shows the bot buying dips on a live market,
-  not that it makes money.
+  to 11% under the 4-hour high, for 0.185 of its 2 pretend SOL. It sold nothing, although
+  the position ended about 30% above its cost on a token that rose 34% in its last hour.
+  That was a flaw in the selling rules, not the market: in a pool far larger than the
+  position (about 900 SOL against 0.2), the smallest slice worth selling was more than the 8% of
+  the holdings allowed in an hour, so no sale could ever go out. The rule is changed (see
+  "Selling" above) and has two tests. That is one afternoon on one rising token, with
+  pretend money: it shows the bot buying dips on a live market, not that it makes money.
 - **Several tokens from one wallet: reviewed twice, rehearsed, never sent** (29 December
   2026). Two independent reviews tried to break the per-token books. The first found that
   a stranger's transaction could have had one token credited with another's fees, and that
@@ -509,7 +513,7 @@ bot/
   src/service/   several tokens from one wallet: per-token books, the token list, the supervisor
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          197 tests
+  test/          199 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
 docs/            how the strategist works, how to host the bot, how to run it for several tokens

@@ -13,9 +13,13 @@ class Harness {
   readonly fills: Fill[] = [];
   t = Date.UTC(2026, 0, 1);
 
-  constructor(options: { params?: Partial<Params>; tunables?: Partial<Tunables>; seedSol?: number } = {}) {
+  private readonly poolSol: number;
+
+  constructor(options: { params?: Partial<Params>; tunables?: Partial<Tunables>; seedSol?: number; poolSol?: number } = {}) {
+    this.poolSol = options.poolSol ?? POOL_SOL;
     this.engine = new TalonEngine({
-      ...options,
+      seedSol: options.seedSol,
+      tunables: options.tunables,
       // Fixed rung depths: synthetic paths have no meaningful volatility to scale by.
       params: { autoVolScale: false, ...options.params },
     });
@@ -41,8 +45,8 @@ class Harness {
     const tick: Tick = {
       t: this.t,
       price,
-      solReserve: POOL_SOL,
-      tokenReserve: POOL_SOL / price,
+      solReserve: this.poolSol,
+      tokenReserve: this.poolSol / price,
       netFlowSol,
       volumeSol: Math.abs(netFlowSol),
     };
@@ -252,6 +256,41 @@ test("limits how much of the bag is sold per hour", () => {
   const soldShare = tr.soldTokens / tr.boughtTokens;
   // Two hours of selling at 8% an hour, measured against the bag at the time.
   assert.ok(soldShare <= 0.2, `sold ${(soldShare * 100).toFixed(1)}% of the bag in under two hours`);
+});
+
+/** Buys a dip with a treasury of `seedSol` in a pool of `poolSol`, then lets the price climb for four hours with other traders net buying. */
+function smallBagInBigPool(seedSol: number, poolSol: number) {
+  const h = new Harness({ seedSol, poolSol });
+  h.hold(1, 30);
+  h.glide(1, 0.9, 30);
+  h.hold(0.9, 20);
+  const bag = h.engine.treasury.tokens;
+  h.glide(0.9, 1.2, 60, 0.5);
+  h.hold(1.2, 180, 0.5);
+  return { h, bag, sold: h.fills.filter((f) => f.side === "sell") };
+}
+
+test("a small bag still sells: one smallest order an hour when 8% of it would be less", () => {
+  // Half a SOL of treasury in a 900 SOL pool: the bag is worth about 0.04 SOL, 8% of it about 0.004.
+  const { h, bag, sold } = smallBagInBigPool(0.5, 900);
+  const min = h.engine.params.minOrderSol;
+  assert.ok(bag * 0.9 > min && bag * 1.2 * h.engine.params.maxSellFracPerHour < min, "the case this test is about");
+  assert.ok(sold.length >= 2, "it takes profit on the climb");
+  for (const fill of sold) assert.ok(Math.abs(fill.sol - min) < 1e-6, `each sale is one smallest order, not ${fill.sol} SOL`);
+  for (let i = 1; i < sold.length; i++) assert.ok(sold[i]!.t - sold[i - 1]!.t >= 3_600_000, "and no more than one an hour");
+  assert.ok(h.engine.treasury.realizedPnlSol > 0);
+});
+
+test("a bag too small for the pool's usual slice sells what the hour allows", () => {
+  // 50 SOL of treasury in a 9,000 SOL pool: a slice is usually worth 2.7 SOL there, more than 8% of the bag.
+  const { h, bag, sold } = smallBagInBigPool(50, 9_000);
+  const usual = 9_000 * h.engine.params.minSellPoolFrac;
+  assert.ok(bag * 1.2 * h.engine.params.maxSellFracPerHour < usual, "the case this test is about");
+  assert.ok(sold.length >= 2, "it takes profit on the climb");
+  for (const fill of sold) assert.ok(fill.sol >= h.engine.params.minOrderSol && fill.sol < usual);
+  // Three hours and a half of selling at 8% an hour of what is held at the time.
+  const share = h.engine.treasury.soldTokens / bag;
+  assert.ok(share <= 4 * h.engine.params.maxSellFracPerHour, `sold ${(share * 100).toFixed(1)}% of the bag`);
 });
 
 test("pausing buys cancels the dip budget, pausing sells stops sells", () => {
