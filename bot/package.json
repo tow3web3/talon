@@ -16,6 +16,7 @@
     "check": "tsx src/live/check.ts",
     "keygen": "tsx src/live/keygen.ts",
     "launch": "tsx src/live/launch.ts",
+    "route": "tsx src/live/route-cli.ts",
     "compare": "tsx src/compare.ts",
     "figure": "tsx src/figure.ts",
     "test": "tsx --test test/*.test.ts",

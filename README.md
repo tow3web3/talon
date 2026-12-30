@@ -262,7 +262,8 @@ faster than real time, with the website on top.
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 213 tests. |
+| `npm run route -- <token address>` | Routes an existing token's creator fees to the bot's wallet, signed with the creator wallet's key file. A dry run unless `--send` (see [Route from the command line](#route-from-the-command-line)). |
+| `npm test` | The 220 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -307,7 +308,9 @@ The simplest way to make it the creator is to create the token from it: step 3.
    your wallet. pump.fun accepts one change to that split and then locks it: a second one
    is refused with "sharing config can only be updated once". Read the address back
    character by character before you sign. `npm run check` then prints the share that
-   reaches the wallet and whether the split is locked.
+   reaches the wallet and whether the split is locked. With the creator wallet's key file
+   on your machine, one command does the same: see
+   [Route from the command line](#route-from-the-command-line).
 4. **Fill in `bot/.env`:** `MODE=live`, `TOKEN_MINT`, `RPC_URL`, `KEYPAIR_PATH=keys/talon.json`,
    and `RPC_BACKUP_URL` if you have a second endpoint.
 5. **Check.** `npm run check` reads the chain and prints the market, what the wallet holds and
@@ -371,6 +374,41 @@ the dry run before you send.
 
 Keep the wallet's address and the token's address to yourself until the token exists.
 Anyone who knows them can watch for the creation and buy in its first second.
+
+### Route from the command line
+
+A token can also be created from a wallet of its own, on pump.fun's site or anywhere else,
+and handed to the bot afterwards. That keeps the creator's first buy apart from the bot's
+treasury, and keeps the creation out of a bot wallet whose address is already public.
+
+```sh
+npm run keygen keys/creator.json                                   # the creator wallet, once
+npm run route -- <token address> --key keys/creator.json           # dry run
+npm run route -- <token address> --key keys/creator.json --send    # for good
+npm run route -- --watch --key keys/creator.json --send            # before the token exists
+```
+
+`npm run route` is the site's "add your token" page without a browser: the same plan and
+the same single transaction, signed with the key file of the wallet that created the
+token. The fees go to `--to <wallet address>`, or without it to `WALLET_ADDRESS`, or to the
+wallet in `KEYPAIR_PATH`. The dry run reads the token from the chain, prints who gets the
+fees now, who would sign, who would receive, what it would cost, and has the network
+simulate it. With `--send` it waits five seconds, sends, then reads the chain again and
+fails unless the split now reads 100% to the receiving wallet, locked. It costs the creator
+wallet about 0.003 SOL. pump.fun accepts this once per token: it cannot be undone.
+
+Until a token is routed, the creator fees of its trades are paid to the wallet that created
+it, and a new token's first minutes are often its busiest. `--watch` closes that gap: given
+no address, the command waits for the signing wallet to create a pump.fun token, on
+pump.fun's site or anywhere else, and routes it within seconds. With `--send` it asks
+nothing more once armed: start it, then create the token. Without `--send` it reads the
+token it finds, simulates the routing and stops. It reads transactions in every format
+Solana has (pump.fun's app uses more than one), and passes over a token the wallet only
+bought, one created for another wallet, and one priced in something other than SOL, which
+the bot does not trade.
+
+Then set `TOKEN_MINT` and restart the bot: a bot run as a service takes its own token on
+as the home token, which pays no cut.
 
 What keeps it safe:
 
@@ -533,6 +571,29 @@ Read this before you trust it with money.
   been driven with a real wallet extension. Claude has not reviewed a token in this mode
   with real money: the test tokens stayed under the 0.05 SOL where the paid reviews start.
   And the service has not yet run unattended for days.
+- **The service's cut and `npm run route`: sent for real** (30 December 2026), through the
+  bot behind talon.markets, on one throwaway test token, for 0.0126 SOL in all. A third
+  wallet created the token and routed its fees with `npm run route -- <token> --send`: the
+  chain then read 100% to the bot's wallet, locked. The token was connected through the
+  public API at the 2% rate. Fees reached it three ways, and each time the bot kept 2%,
+  rounded down to the lamport, and booked the rest to the token: a payout a stranger had
+  triggered before the token connected (784,314 lamports of fees, 15,686 kept), the bot's
+  own collection (512,453 lamports gained after its network fee, 10,249 kept) and a payout
+  a stranger triggered while it was connected (522,876 lamports, 10,457 kept). After each,
+  the books added up to the wallet to the lamport, and the list of tokens showed the rate
+  and the amount kept. Not exercised: fees first kept aside under a token's address and
+  handed over when it connects (with no token connected, the bot had not been reading the
+  wallet's history, so it met the first payout with the token already there), a cut on a
+  graduated token's fees, and amounts beyond a few thousandths of a SOL. The token never
+  held the 0.04 SOL an order needs, so nothing was bought.
+- **`npm run route -- --watch`: its detection checked on mainnet, never sent** (30 December
+  2026). Its function was asked about 21 creation transactions of strangers as they
+  happened, in all three transaction formats in use: it named the new token in 17. The
+  other four were tokens priced in another currency or created for a wallet that did not
+  sign, which it is meant to pass over. The first version read only the older formats and
+  missed every creation sent in the newest, which pump.fun's app uses. The wait itself has
+  seven tests. What follows the detection is the routing above. The two have not yet run
+  together on a real creation.
 - **No proof of an edge.** See the table at the top: better-timed buys, slightly shallower
   falls, about the same treasury and the same price a week later. The simulator is a toy.
   A rehearsal on a real token is the next real evidence.
@@ -576,7 +637,7 @@ bot/
   src/service/   several tokens from one wallet: per-token books, the token list, the supervisor
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          213 tests
+  test/          220 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
 docs/            how the strategist works, how to host the bot, how to run it for several tokens

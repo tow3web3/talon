@@ -22,6 +22,11 @@ and fees that arrive before a token is connected wait for it under its address.
 
 No key is typed anywhere, and nobody has to approve the token by hand.
 
+A creator who holds the creating wallet's key as a file can do step 2 from a terminal
+instead, with this repository: `npm run route -- <token address> --key <key file> --to
+<your wallet's address>` prepares the same transaction, as a dry run unless `--send`. Step 3
+is then one request to the bot (see [The API](#the-api)).
+
 ## Whose SOL is whose
 
 All tokens share one wallet, so the bot keeps books: a balance per token, in lamports. The
@@ -49,8 +54,9 @@ books are built from the wallet's own transaction history, one transaction at a 
   connected token's creator fees goes to the house as they arrive, and the rest to the
   token. It is taken on what pump.fun's program recorded as that token's fees in the
   transaction, whether the bot collected them or somebody else triggered the payout, and
-  on fees that waited for the token before it connected. It is never taken on a sale or on
-  anything else. Each token keeps the rate in force when it was connected: changing the
+  on fees that waited for the token before it connected. When the bot collects them itself,
+  the collection's network fee comes off first: the cut is taken on what the wallet gained.
+  It is rounded down to the lamport. It is never taken on a sale or on anything else. Each token keeps the rate in force when it was connected: changing the
   setting applies to tokens connected afterwards. The home token pays none. The list of
   tokens shows each one's rate and what was kept from it so far.
 - Anyone can trigger a pump.fun fee payout. A payout the bot did not ask for is found at
@@ -279,5 +285,10 @@ page refuses to route to that wallet.
   oversized buy refused, and books that matched the wallet to the lamport at every reading
   and after three restarts. The buying thresholds were scaled down to make that possible
   on a few cents, so it proves the bookkeeping, not the strategy, and it has not yet run
-  unattended for days. Run it with small limits on tokens of your own before you open it
+  unattended for days. The cut was then taken for real, the same day, on a third throwaway
+  token connected at 2%: on a payout triggered before it connected, on the bot's own
+  collection and on a stranger's payout, 2% rounded down each time, with the books equal
+  to the wallet after each. The amounts were a few thousandths of a SOL, and a cut on fees
+  kept aside before connection or on a graduated token's fees has not been seen with real
+  money. Run it with small limits on tokens of your own before you open it
   to anyone.
