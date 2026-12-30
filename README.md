@@ -379,7 +379,9 @@ Anyone who knows them can watch for the creation and buy in its first second.
 
 A token can also be created from a wallet of its own, on pump.fun's site or anywhere else,
 and handed to the bot afterwards. That keeps the creator's first buy apart from the bot's
-treasury, and keeps the creation out of a bot wallet whose address is already public.
+treasury, and keeps the creation out of a bot wallet whose address is already public. Fund
+that wallet from somewhere nobody ties to the bot: a transfer from the bot's public wallet
+would point straight at it.
 
 ```sh
 npm run keygen keys/creator.json                                   # the creator wallet, once
@@ -594,6 +596,14 @@ Read this before you trust it with money.
   missed every creation sent in the newest, which pump.fun's app uses. The wait itself has
   seven tests. What follows the detection is the routing above. The two have not yet run
   together on a real creation.
+- **The newest transaction format, read-only** (same day). Most of pump.fun's transactions
+  now come in a format Solana added this year. The service's reader of the wallet's
+  history was run over 60 of them from mainnet and read every one, through the main
+  endpoint and the backup. On 12 real fee payouts it credited each paid wallet exactly
+  what the payout recorded. pump.fun has two versions of its payout instruction: both
+  write the same record, and the ones seen in the newer version paid nothing or paid in
+  another currency, which the reader counts for nothing, as meant. A payout in SOL sent
+  with the newer instruction in the newest format has not been seen.
 - **No proof of an edge.** See the table at the top: better-timed buys, slightly shallower
   falls, about the same treasury and the same price a week later. The simulator is a toy.
   A rehearsal on a real token is the next real evidence.
