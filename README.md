@@ -30,6 +30,10 @@ This repository is the whole thing: the engine, the Claude strategist, the risk 
 market simulator, the on-chain execution for pump.fun, and the website. Run it on your own
 token from your own wallet. Nothing passes through anyone else.
 
+[talon.markets](https://talon.markets) also runs it as a service: a creator routes a
+token's fees to that site's wallet and its bot trades the token. See
+[Several tokens](#several-tokens) and read the page's own warnings first.
+
 ## Why not a normal buyback
 
 The usual fee buyback runs on a timer. It spends the fees as they come in, every few
@@ -330,6 +334,12 @@ holds less than the balances add up to. A token is connected by one request to t
 and only if the chain says all its fees reach the wallet under a split that is locked.
 [docs/service.md](docs/service.md) has the rules, the settings, the running costs, and what
 to settle before opening it to other people's money.
+
+The bot behind talon.markets has run in this mode with real sending since 31 December 2026,
+for up to five tokens to start with, each limited to 0.05 SOL an order and 0.2 SOL of buys
+a day. Fees routed to its wallet stay there for good and only the bot spends them: the
+"add your token" page says so before anything is signed. It is one day old and has no
+track record.
 
 ### Create the token
 
