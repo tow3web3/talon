@@ -226,11 +226,14 @@ export class Service {
     });
   }
 
-  /** The runtime for a token; with no token named, the home token's (or the only one's). */
+  /**
+   * The runtime for a token. With no token named: the operator's own, and none while it
+   * does not exist. Another creator's token never stands in for it, not even a lone one:
+   * the site would show it as the operator's.
+   */
   runtime(mint?: string | null): Runtime | undefined {
     if (mint) return this.runs.get(mint)?.runtime;
-    const home = this.options.home ? this.runs.get(this.options.home) : undefined;
-    return (home ?? (this.runs.size === 1 ? this.runs.values().next().value : undefined))?.runtime;
+    return this.options.home ? this.runs.get(this.options.home)?.runtime : undefined;
   }
 
   summary(): { wallet: string; mode: string; max: number; tokens: TokenSummary[] } {

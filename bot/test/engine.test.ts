@@ -133,6 +133,36 @@ test("a young treasury buys the smallest order rather than nothing", () => {
   assert.equal(empty.bought(), 0);
 });
 
+test("a dip met with nothing to spend is still bought when fees arrive during it", () => {
+  // A token that has just been connected: no SOL of its own yet.
+  const h = new Harness({ seedSol: 0 });
+  h.hold(1, 30);
+  h.glide(1, 0.96, 60);
+  h.hold(0.96, 20);
+  assert.equal(h.bought(), 0, "nothing to spend, nothing bought");
+
+  // Fees arrive while price is still in the dip: the rung was not used up by the empty attempt.
+  h.engine.onFees(0.05);
+  h.hold(0.96, 5);
+  const min = h.engine.params.minOrderSol;
+  assert.equal(h.fills.length, 1);
+  assert.ok(Math.abs(h.bought() - min) < 1e-9, `spent ${h.bought()}, the smallest order is ${min}`);
+
+  // It bought once: the rung is now used until price recovers.
+  h.engine.onFees(0.05);
+  h.hold(0.96, 60);
+  assert.equal(h.fills.length, 1);
+
+  // A dip that closed before any fees came is not bought after the fact.
+  const late = new Harness({ seedSol: 0 });
+  late.hold(1, 30);
+  late.glide(1, 0.96, 60);
+  late.glide(0.96, 1, 30);
+  late.engine.onFees(0.05);
+  late.hold(1, 30);
+  assert.equal(late.bought(), 0);
+});
+
 test("waits for a free fall to slow before buying", () => {
   const h = new Harness({ seedSol: 10 });
   h.hold(1, 30);

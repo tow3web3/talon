@@ -168,7 +168,7 @@ connected later through the API by people you have never spoken to.
 | --- | --- |
 | `GET /api/tokens` | `{ wallet, mode, max, tokens: [...] }`, one entry per token with its status, treasury and counts. |
 | `POST /api/tokens` with `{"mint": "<address>"}` | Connects the token, or says why not. Limited to 6 requests per caller and 300 in all per hour; a request that is not a token address is turned away without counting. A creator who is turned away by the limit loses nothing: fees paid meanwhile wait for the token. |
-| `GET /api/state?mint=<address>` | That token's full board. Without `mint`: the home token. |
+| `GET /api/state?mint=<address>` | That token's full board. Without `mint`: the home token, and a 404 while there is none, so another creator's token never shows as yours. |
 | `GET /api/stream?mint=<address>` | That token's live events. At most 20 connections per caller and 2,000 in all; past that the board reads the state every few seconds instead. |
 | `GET /api/health` | `{"ok": true}` while the process runs. |
 
@@ -248,6 +248,12 @@ page refuses to route to that wallet.
   transactions, including five fee payouts as pump.fun recorded them) and matched its
   balance to the lamport, and the service has run as a rehearsal on real prices. Two
   independent reviews looked for ways to break the separation between tokens, and what they
-  found is fixed and tested. It has not yet sent a real transaction for two tokens at once,
-  and it has never seen a payout triggered by a third party on the real chain. Run it with
-  small limits on tokens of your own before you open it to anyone.
+  found is fixed and tested. It then ran with real sending on two throwaway tokens (30
+  December 2026): fees collected for each, a payout triggered by a stranger credited to the
+  right token, one for a token not yet connected kept aside and handed over when it
+  connected, a buy paid from one token's fees while the other's balance did not move, an
+  oversized buy refused, and books that matched the wallet to the lamport at every reading
+  and after three restarts. The buying thresholds were scaled down to make that possible
+  on a few cents, so it proves the bookkeeping, not the strategy, and it has not yet run
+  unattended for days. Run it with small limits on tokens of your own before you open it
+  to anyone.

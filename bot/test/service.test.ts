@@ -243,6 +243,15 @@ test("the home token is read at every poll and the others take turns", async () 
   assert.equal(service.runtime(mintOf("Z")), undefined);
 });
 
+test("with no token of the operator's own, no board answers unless a token is named", async () => {
+  const { service, pass } = await setup();
+  await service.add(A);
+  await pass(service, 10_000);
+  assert.ok(service.runtime(A), "the token's own board answers by its address");
+  assert.equal(service.runtime(), undefined, "a lone connected token does not stand in for the operator's");
+  assert.equal(service.runtime(null), undefined);
+});
+
 test("a restart serves the same tokens with the same books", async () => {
   const { service, chain, pass, boot, token } = await setup();
   await service.add(A);

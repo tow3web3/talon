@@ -125,7 +125,7 @@ the price sits under it. Seven rungs sit below that high:
 | 7 | 26% | 45% |
 
 - The shallow rungs are small and come round often: about 17 buy orders a day in the
-  simulator, the first an hour and a half after starting, and never more than 11 hours
+  simulator, the first a little over an hour after starting, and never more than 11 hours
   between two. The deep ones are rare and carry most of the money.
 - Rung depths stretch when the token is volatile and tighten when it is calm (0.6× to 2×),
   so a normal wiggle on a wild day is not a "dip".
@@ -135,7 +135,8 @@ the price sits under it. Seven rungs sit below that high:
   waits for the fall to slow, for up to five minutes, before it buys.
 - Buys go out in slices, each moving the price by 1.5% at most.
 - A rung buys once, then is ready again only after the price has recovered halfway back,
-  and no sooner than 15 minutes later.
+  and no sooner than 15 minutes later. A rung reached with nothing to spend is not used
+  up: fees that arrive while the dip lasts still buy it.
 - At most 90% of the treasury is spent in any 24 hours.
 - While the treasury is young, a rung whose share would be smaller than the smallest order
   (0.01 SOL) spends that smallest order instead, so the ladder acts from the first fees on.
@@ -253,7 +254,7 @@ faster than real time, with the website on top.
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 200 tests. |
+| `npm test` | The 204 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -419,9 +420,13 @@ Read this before you trust it with money.
   Standard and Phantom's documentation. The same plan was checked by simulation on six
   graduated tokens.
 - **What real orders cost on top of the trade.** The first buy of a token pays about
-  0.0015 SOL of one-time deposits (a token account and a pump.fun volume account), and the
-  books count them in that first lot's cost. The first fee collection as a creator pays
-  another 0.0008 SOL. Creating a token cost 0.0032 SOL, a fee-sharing setup 0.0030 SOL.
+  0.0015 SOL of one-time deposits (a token account and a pump.fun volume account). They
+  leave the wallet with the buy, and the books take them off the token's SOL, but they are
+  kept out of that first lot's cost: a deposit is not a price, and the token account's
+  comes back when the account is closed. Until 30 December 2026 they were counted in it,
+  which put a 0.0012 SOL test buy 40% above what its tokens had cost. The first fee
+  collection as a creator pays another 0.0008 SOL. Creating a token cost 0.0032 SOL, a
+  fee-sharing setup 0.0030 SOL.
 - **Never done: `npm run launch -- --send` end to end.** The creation it sends was sent for
   real, by the same functions, with a throwaway address and no picture. Its upload to
   Pinata has not been run: it is written from Pinata's documentation and tested with a
@@ -454,7 +459,7 @@ Read this before you trust it with money.
   cost, on a token that kept rising. That is one day on one rising token, with pretend
   money: it shows the bot buying dips and taking a first profit on a live market, not that
   it makes money.
-- **Several tokens from one wallet: reviewed twice, rehearsed, never sent** (29 December
+- **Several tokens from one wallet: reviewed twice and rehearsed** (29 December
   2026). Two independent reviews tried to break the per-token books. The first found that
   a stranger's transaction could have had one token credited with another's fees, and that
   a buy could have been sent on a balance that was out of date. The books were rewritten
@@ -474,11 +479,41 @@ Read this before you trust it with money.
   side, each on its own pretend treasury: the one that moved was traded (the rehearsal
   above), the two quiet ones were left alone. Asked from outside, the limits held: a seventh
   request to connect within the hour was refused, a forged forwarding header changed
-  nothing, an oversized request and a twenty-first stream were turned away. No real order
-  has been sent in this mode, no fee has been collected through it, no
-  payout triggered by a third party has been seen on-chain by it, and the books have never
-  had to keep two real treasuries apart. That needs a round of real tests on throwaway
-  tokens before anyone else's fees are taken.
+  nothing, an oversized request and a twenty-first stream were turned away. None of that
+  was done with real money: the round below was.
+- **Several tokens from one wallet: sent for real** (30 December 2026). `npm run service`
+  with `LIVE_SEND=1` on two throwaway test tokens, from the bot's wallet, for 35 minutes
+  and 0.034 SOL in all, most of it the trading costs of a third wallet that played the
+  creator and the crowd.
+  - With the production rules. That third wallet created a token and routed its fees
+    through the site's page, signed by a stand-in for a browser wallet, and the bot
+    connected it on its own. A token that routes half was refused. A payout triggered by a
+    stranger for a token not yet connected was kept aside under its address, then handed
+    over to the lamport when it connected. SOL sent to the wallet by hand was booked to the
+    house. The bot collected a token's fees on its own schedule. The site's three pages
+    were read against it in a browser.
+  - With the thresholds scaled down as on 23 December (one rung at 0.2%, a smallest order
+    of 0.0003 SOL, a sell margin below zero). The bot collected one token's fees eight
+    times while the crowd wallet traded it, and was credited a payout that a stranger had
+    triggered. It bought 0.0012 SOL of that token with that token's own fees and sold it
+    six minutes later, once the price had been back up for three minutes, at a loss, as
+    intended. A buy larger than a token's own SOL was refused for both tokens. The other
+    token's balance did not move by a lamport through all of it. Three restarts each
+    rebuilt the same books from the wallet's history, and at every reading the books added
+    up to the wallet exactly.
+  - The main RPC endpoint refused requests for a minute in the middle. The backup took
+    over, a fee collection went through it, and the bot went back on its own.
+  - Three things it found are fixed, each with a test. A rung reached while a token had
+    nothing to spend was used up, so fees that arrived during the same dip could not buy
+    it. The deposit of a first buy's token account was counted in the lot's cost (see
+    above). And with no token of the operator's own, a lone connected token answered as
+    the home board.
+
+  This proves the plumbing with two real treasuries side by side. It is not a record of
+  the strategy. No sale has ever made a profit with real money. The page has still not
+  been driven with a real wallet extension. Claude has not reviewed a token in this mode
+  with real money: the test tokens stayed under the 0.05 SOL where the paid reviews start.
+  And the service has not yet run unattended for days.
 - **No proof of an edge.** See the table at the top: better-timed buys, slightly shallower
   falls, about the same treasury and the same price a week later. The simulator is a toy.
   A rehearsal on a real token is the next real evidence.
@@ -522,7 +557,7 @@ bot/
   src/service/   several tokens from one wallet: per-token books, the token list, the supervisor
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          200 tests
+  test/          204 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
 docs/            how the strategist works, how to host the bot, how to run it for several tokens

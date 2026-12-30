@@ -431,12 +431,26 @@ export class PumpChain implements Chain {
         const mint = this.mint.toBase58();
         const held = (balances: typeof meta.preTokenBalances) => Number(balances?.find((entry) => entry.mint === mint && entry.owner === this.wallet)?.uiTokenAmount.amount ?? 0);
         // The wallet pays the fee, so it is always the first account.
-        return this.change({ lamports: meta.preBalances[0]!, tokens: held(meta.preTokenBalances) }, { lamports: meta.postBalances[0]!, tokens: held(meta.postTokenBalances) }, signature);
+        const change = this.change({ lamports: meta.preBalances[0]!, tokens: held(meta.preTokenBalances) }, { lamports: meta.postBalances[0]!, tokens: held(meta.postTokenBalances) }, signature);
+        const deposit = openingDeposits(meta) / LAMPORTS_PER_SOL;
+        return deposit > 0 ? { ...change, deposit } : change;
       }
       await sleep(500);
     }
     return null;
   }
+}
+
+/**
+ * Lamports a transaction put into accounts it opened: the wallet's token account the first
+ * time it buys a token, pump.fun's volume account the first time it buys at all. The wallet
+ * pays them, but they are deposits the network asks for, not part of a price.
+ */
+export function openingDeposits(meta: { preBalances: number[]; postBalances: number[] }): number {
+  let lamports = 0;
+  // The first account is the wallet itself.
+  for (let i = 1; i < meta.postBalances.length; i++) if (meta.preBalances[i] === 0) lamports += meta.postBalances[i]!;
+  return lamports;
 }
 
 /** The pool figures pump.fun's own quote functions need, taken from its swap state as the SDK does. */

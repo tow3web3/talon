@@ -99,7 +99,12 @@ export class LiveVenue implements Venue {
 
     if (!this.send) return attempt.quote;
     const change = attempt.change!;
-    const execution = { sol: -change.sol, tokens: change.tokens, signature: change.signature };
+    // A first buy also opens accounts, and their deposits leave the wallet with it. They are
+    // not what the tokens cost: the lot is booked without them, and the books take them up
+    // with the wallet's balance at the next reading.
+    const spent = -change.sol;
+    const deposit = change.deposit ?? 0;
+    const execution = { sol: deposit > 0 && deposit < spent ? spent - deposit : spent, tokens: change.tokens, signature: change.signature };
     this.noteOwnFlow(execution.tokens, "buy");
     return execution;
   }

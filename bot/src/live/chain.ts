@@ -27,6 +27,11 @@ export type Run = "build" | "simulate" | "send";
 export interface WalletChange {
   sol: number;
   tokens: number;
+  /**
+   * The part of the SOL spent that went into accounts the transaction opened: deposits the
+   * network asks for, not a price paid. Known only from a confirmed transaction's record.
+   */
+  deposit?: number;
   /** Present only when the transaction was really sent. */
   signature?: string;
 }

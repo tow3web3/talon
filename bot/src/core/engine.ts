@@ -462,11 +462,14 @@ export class TalonEngine {
   private fireTier(index: number, t: number): void {
     const p = this.params;
     const tr = this.treasury;
+    const chest = this.warChest();
+    // Nothing to spend yet: the rung stays armed, so fees that arrive while the dip lasts still buy it.
+    if (chest < p.minOrderSol) return;
+
     this.fired[index] = true;
     this.armedAt[index] = null;
     this.lastFiredAt[index] = t;
 
-    const chest = this.warChest();
     // A young treasury: when a rung's share is smaller than the smallest order worth sending,
     // it spends that smallest order, so the ladder acts from the first fees on.
     let budget = Math.max(chest * Math.min(1, p.tiers[index]!.size * this.dials.sizeScale), Math.min(p.minOrderSol, chest));

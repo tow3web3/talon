@@ -7,7 +7,7 @@ import { AddressLookupTableAccount, Keypair, PublicKey, TransactionInstruction, 
 import { TalonEngine } from "../src/core/engine";
 import { Runtime } from "../src/core/runtime";
 import { UnknownOutcomeError, type Attempt, type Chain, type FeeRoute, type MarketState, type Run } from "../src/live/chain";
-import { MAX_TRANSACTION_BYTES, fitTransaction } from "../src/live/pump";
+import { MAX_TRANSACTION_BYTES, fitTransaction, openingDeposits } from "../src/live/pump";
 import { feeLine, readLiveSettings } from "../src/live/setup";
 import { StateStore } from "../src/live/store";
 import { LiveVenue, type LiveOptions } from "../src/live/venue";
@@ -26,6 +26,8 @@ class ScriptedChain implements Chain {
   /** When true, a sent order's fate cannot be established. */
   lost = false;
   waitingFees = 0;
+  /** When set, the next buy that is sent also opens an account and pays this deposit for it. */
+  openingDeposit = 0;
   private sent = 0;
 
   async observe(): Promise<MarketState | null> {
@@ -37,7 +39,9 @@ class ScriptedChain implements Chain {
     const pool = this.state!;
     const spend = sol / 1.02; // the slippage allowance is held back from the budget
     const quote = { sol: spend, tokens: (pool.tokenReserve * spend) / (pool.solReserve + spend) };
-    return this.finish(run, quote, { sol: -(spend + NETWORK_FEE), tokens: quote.tokens }, spend);
+    const deposit = run === "send" && !this.failWith && !this.lost ? this.openingDeposit : 0;
+    if (deposit > 0) this.openingDeposit = 0;
+    return this.finish(run, quote, { sol: -(spend + NETWORK_FEE + deposit), tokens: quote.tokens, ...(deposit > 0 ? { deposit } : {}) }, spend);
   }
 
   async sell(tokens: number, run: Run): Promise<Attempt> {
@@ -68,7 +72,7 @@ class ScriptedChain implements Chain {
     pool.price = pool.solReserve / pool.tokenReserve;
   }
 
-  private async finish(run: Run, quote: { sol: number; tokens: number }, change: { sol: number; tokens: number }, poolSol: number): Promise<Attempt> {
+  private async finish(run: Run, quote: { sol: number; tokens: number }, change: { sol: number; tokens: number; deposit?: number }, poolSol: number): Promise<Attempt> {
     if (run === "build") return { quote, change: null };
     if (this.failWith) {
       const error = this.failWith;
@@ -171,6 +175,42 @@ test("live: a buy is booked at what really left the wallet, with its signature",
   await venue.nextTick();
   const held = venue.balances();
   assert.ok(held && Math.abs(held.sol - (5 - fill.sol)) < 1e-12 && Math.abs(held.tokens - fill.tokens) < 1e-9, "the wallet is reported as it is");
+});
+
+test("live: the deposit for an account a first buy opens is kept out of what the tokens cost", async () => {
+  const DEPOSIT = 0.00076735;
+  const { chain, venue } = setup({ send: true });
+  const engine = new TalonEngine({ seedSol: 5, params: { warmupMin: 0 } });
+  const runtime = new Runtime({ mode: "live", venue, engine });
+  await runtime.step();
+
+  chain.openingDeposit = DEPOSIT;
+  await venue.nextTick();
+  const first = await venue.buy(0.01);
+  assert.ok(first);
+  const paidForTokens = 0.01 / 1.02 + NETWORK_FEE;
+  assert.ok(Math.abs(first.sol - paidForTokens) < 1e-12, `booked ${first.sol}: the price and the network fee, not the deposit`);
+  assert.ok(Math.abs(chain.state!.walletSol - (5 - paidForTokens - DEPOSIT)) < 1e-12, "the deposit did leave the wallet");
+
+  // The next buy opens nothing: it is booked at all that left the wallet.
+  const second = await venue.buy(0.01);
+  assert.ok(second && Math.abs(second.sol - paidForTokens) < 1e-12);
+
+  // The books take the deposit up with the wallet's balance.
+  engine.onFill({ t: Date.now(), side: "buy", sol: first.sol, tokens: first.tokens, price: first.sol / first.tokens, reason: "test" });
+  engine.onFill({ t: Date.now(), side: "buy", sol: second.sol, tokens: second.tokens, price: second.sol / second.tokens, reason: "test" });
+  assert.ok(Math.abs(engine.treasury.sol - chain.state!.walletSol - DEPOSIT) < 1e-12, "before the next reading, the books are ahead by the deposit");
+  await runtime.step();
+  assert.ok(Math.abs(engine.treasury.sol - chain.state!.walletSol) < 1e-12, "after it, they match the wallet");
+  assert.ok(Math.abs(engine.treasury.costBasisSol - 2 * paidForTokens) < 1e-12, "and the cost of the tokens is unchanged");
+});
+
+test("the deposits a transaction paid are the balances of the accounts it opened", () => {
+  // The wallet, an account that existed, a token account opened by the buy, and one opened and closed again.
+  assert.equal(openingDeposits({ preBalances: [50_000_000, 2_039_280, 0, 0], postBalances: [47_988_664, 3_249_805, 767_350, 0] }), 767_350);
+  // A wallet that started empty is not an account the transaction opened.
+  assert.equal(openingDeposits({ preBalances: [0, 1_000], postBalances: [5_000, 2_000] }), 0);
+  assert.equal(openingDeposits({ preBalances: [1], postBalances: [1] }), 0);
 });
 
 test("live: the flow of other traders leaves out the bot's own trades", async () => {
