@@ -1273,9 +1273,18 @@ button.button {
   color: var(--text-3);
 }
 
-.strip-cap span:last-child {
+.strip-cap > span:last-child {
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
+}
+
+/* The key of the lighter bands in the two pictures: the hours a price spent far under its high. */
+.band {
+  display: inline-block;
+  width: 14px;
+  height: 9px;
+  margin-right: 8px;
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .versus img.strip {

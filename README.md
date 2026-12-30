@@ -45,14 +45,15 @@ falls.
 
 <table>
   <tr>
-    <td width="50%"><b>A buyback on a timer</b><br /><img src="web/figure-timer.svg" alt="Three days of a simulated price chart. The timer's small buys form an unbroken line of dots along the whole curve, peaks included." /><br /><img src="web/figure-timer-wallet.svg" alt="The SOL the timer buyback holds over the same three days: a flat line at zero." /></td>
-    <td width="50%"><b>talon</b><br /><img src="web/figure-talon.svg" alt="The same three days. talon's buys, in orange, sit in the falls and grow as each fall deepens. Its sales, in blue, sit on the rises that follow." /><br /><img src="web/figure-talon-wallet.svg" alt="The SOL talon holds over the same three days, on the same scale: between 17.1 and 50.4 SOL, stepping down at each fall." /></td>
+    <td width="50%"><b>A buyback on a timer</b><br /><img src="web/figure-timer.svg" alt="Three days of a simulated price chart. The timer's small buys form an unbroken line of dots along the whole curve, peaks included. Lighter bands mark the hours the price spent more than 20% under its 12-hour high: 13.1 of the 72." /><br /><img src="web/figure-timer-wallet.svg" alt="The SOL the timer buyback holds over the same three days: a flat line at zero." /></td>
+    <td width="50%"><b>talon</b><br /><img src="web/figure-talon.svg" alt="The same three days on the same axes. talon's buys, in orange, sit in the falls and grow as each fall deepens. Its sales, in blue, sit on the rises that follow. The lighter bands, the hours more than 20% under the 12-hour high, add up to 10.1 of the 72." /><br /><img src="web/figure-talon-wallet.svg" alt="The SOL talon holds over the same three days, on the same scale: between 17.1 and 50.4 SOL, stepping down at each fall." /></td>
   </tr>
 </table>
 
 Each dot is a trade, sized by its SOL: buys in grey and orange, talon's sales in blue. The
-strip under each picture is the SOL that bot had in hand. Same simulated market, same fees,
-run twice.
+lighter bands are the hours the price spent more than 20% under its 12-hour high: 13.1 of
+these 72 with the timer, 10.1 with talon. The strip under each picture is the SOL that bot
+had in hand. Same simulated market, same fees, run twice, drawn on the same axes.
 
 | Over 24 simulated weeks | Timer buyback | talon |
 | --- | ---: | ---: |
@@ -81,8 +82,10 @@ lands while the price is falling, so the fall stops a little higher (in 23 of th
 markets) and the price spends less time far under its high (in all 24). The effect is
 small, because the fees are small next to the trading: 0.75% of every trade, pump.fun's
 rate for a token of that size. At the lowest point of a fall talon's price sits about 2.6%
-above the timer's, and a week later the two prices are 0.1% apart. It softens the falls. It
-does not hold a chart up. The market is made up and cannot settle how much of this carries
+above the timer's, and a week later the two prices are 0.1% apart. Selling into the rises
+costs the tops: the week's highest price is 2.6% lower with talon than with the timer, and
+the price averaged over the week 0.3% lower, in every one of the 24 markets. It softens the
+falls and the rises both. It does not hold a chart up, and it does not push one higher. The market is made up and cannot settle how much of this carries
 over to a real chart. Reproduce the figures and the pictures with `npm run compare -- 7 24`
 and `npm run figure`.
 

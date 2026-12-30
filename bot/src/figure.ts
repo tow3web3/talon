@@ -4,7 +4,8 @@
  *
  *   npm run figure            picks the market closest to the average result and writes
  *                             web/figure-timer.svg, web/figure-talon.svg (every trade marked
- *                             where it happened), web/figure-timer-wallet.svg,
+ *                             where it happened, and the hours the price spent far under its
+ *                             high shaded), web/figure-timer-wallet.svg,
  *                             web/figure-talon-wallet.svg (the SOL each bot had in hand over
  *                             the same days) and web/figure-fall.svg (the two price lines
  *                             over the week's deepest fall)
@@ -38,6 +39,10 @@ const MERGE_MS = 5 * 60_000;
 /** A fall has begun once the price is this far under its 12-hour high, and is over once it is back within the second figure. */
 const FALL_BEGINS = 0.1;
 const FALL_ENDS = 0.05;
+/** The price is far under its high from here on: the same line `FallTracker` draws for the printed figures. */
+const FAR_UNDER = 0.2;
+/** One point of a run's path stands for this long. */
+const SAMPLE_MS = 5 * 60_000;
 /** Where the SOL went: lower edges of the bands, as distance under the 12-hour high. */
 const BANDS = [0, 0.05, 0.1, 0.2, 0.3];
 
@@ -58,6 +63,8 @@ interface Sale {
 interface Run {
   /** One point every five minutes: [time, price]. */
   path: [number, number][];
+  /** How far under its 12-hour high the price was at each of those points. */
+  under: number[];
   /** SOL in hand and not yet spent, at the same moments: [time, SOL]. */
   hand: [number, number][];
   buys: Buy[];
@@ -88,6 +95,7 @@ interface Run {
 /** Watches one run and keeps what the figures need. */
 class Recorder {
   readonly path: [number, number][] = [];
+  readonly under: number[] = [];
   readonly hand: [number, number][] = [];
   readonly buys: Buy[] = [];
   readonly sells: Sale[] = [];
@@ -106,8 +114,9 @@ class Recorder {
     this.priceSum += price;
     this.ticks++;
     this.first ??= t;
-    if (this.path.length === 0 || t - this.path[this.path.length - 1]![0] >= 5 * 60_000) {
+    if (this.path.length === 0 || t - this.path[this.path.length - 1]![0] >= SAMPLE_MS) {
       this.path.push([t, price]);
+      this.under.push(this.high.value > 0 ? Math.max(0, 1 - price / this.high.value) : 0);
       this.hand.push([t, inHand]);
     }
     // The first 12 hours are left out, while the high is still filling.
@@ -134,6 +143,7 @@ class Recorder {
     const within = (from: number, to: number) => buys.filter((buy) => buy.depth >= from && buy.depth < to).reduce((total, buy) => total + buy.sol, 0);
     return {
       path: this.path,
+      under: this.under,
       hand: this.hand,
       buys,
       sells,
@@ -209,6 +219,8 @@ const RULE = "#242424";
 const TIMER_INK = "#b4b4b4";
 const TALON_INK = "#ee6a3b";
 const SELL_INK = "#4a98dc";
+/** The band over the hours a price spent far under its high: the same on both pictures. */
+const FAR_INK = "#ffffff";
 /** A run of sales into one rise is drawn as one mark. */
 const SELL_MERGE_MS = 30 * 60_000;
 
@@ -233,6 +245,20 @@ const radiusFor = (largest: number) => {
   const unit = Math.min(1.6, 10 / Math.sqrt(largest / 0.058));
   return (sol: number) => Math.max(1.6, unit * Math.sqrt(sol / 0.058));
 };
+
+/** The stretches of a frame a run's price spent far under its 12-hour high, as [from, to], and how long they add up to. */
+function farUnder(run: Run, frame: Frame): { stretches: [number, number][]; hours: number } {
+  const stretches: [number, number][] = [];
+  let points = 0;
+  run.path.forEach(([t], i) => {
+    if (t < frame.from || t > frame.from + frame.hours * HOUR || run.under[i]! <= FAR_UNDER) return;
+    points++;
+    const last = stretches[stretches.length - 1];
+    if (last && t - last[1] <= SAMPLE_MS) last[1] = t;
+    else stretches.push([t, t]);
+  });
+  return { stretches, hours: (points * SAMPLE_MS) / HOUR };
+}
 
 /** The part of a run inside a frame. */
 function inside(run: Run, frame: Frame): { path: [number, number][]; hand: [number, number][]; buys: Buy[]; sells: Sale[] } {
@@ -271,15 +297,27 @@ const dayRules = (frame: Frame, height: number) => {
   return `<g stroke="${RULE}" stroke-width="1">${rules}</g>`;
 };
 
-/** One bot's three days: the price, every buy where it happened, and its sales if it makes any. */
-function drawTrades(run: Run, frame: Frame, ink: string, radius: (sol: number) => number): string {
+/**
+ * One bot's three days: the price, every buy where it happened, and its sales if it makes
+ * any. Behind them, a band over every stretch the price spent far under its 12-hour high.
+ * Both bots are drawn on the same axes: `glow` only changes how talon's own line is inked.
+ */
+function drawTrades(run: Run, frame: Frame, ink: string, radius: (sol: number) => number, glow = false): string {
   const x = xOf(frame);
   const y = yOf(frame);
   const shown = inside(run, frame);
   const dot = (trade: Sale) => `<circle cx="${x(trade.t).toFixed(1)}" cy="${y(trade.price).toFixed(1)}" r="${radius(trade.sol).toFixed(1)}"/>`;
+  // A band is at least a hair wide, so a short dip under the line still shows.
+  const bands = farUnder(run, frame).stretches.map(([from, to]) => `<rect x="${x(from).toFixed(1)}" y="0" width="${Math.max(1, x(to + SAMPLE_MS) - x(from)).toFixed(1)}" height="${HEIGHT}"/>`);
+  const line = trace(shown.path, x, y);
+  const first = shown.path[0]![0];
+  const last = shown.path[shown.path.length - 1]![0];
   return svg([
+    glow ? `<defs><linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${ink}" stop-opacity="0.3"/><stop offset="1" stop-color="${ink}" stop-opacity="0"/></linearGradient></defs>` : "",
+    `<g fill="${FAR_INK}" fill-opacity="0.07">${bands.join("")}</g>`,
     dayRules(frame, HEIGHT),
-    `<path d="${trace(shown.path, x, y)}" fill="none" stroke="#5c5c5c" stroke-width="1.25" stroke-linejoin="round"/>`,
+    glow ? `<path d="${line}L${x(last).toFixed(1)} ${HEIGHT}L${x(first).toFixed(1)} ${HEIGHT}Z" fill="url(#glow)"/>` : "",
+    `<path d="${line}" fill="none" stroke="${glow ? "#dcdcdc" : "#5c5c5c"}" stroke-width="${glow ? 1.5 : 1.25}" stroke-linejoin="round"/>`,
     `<g fill="${SELL_INK}" stroke="${GROUND}" stroke-width="1">${shown.sells.map(dot).join("")}</g>`,
     `<g fill="${ink}" stroke="${GROUND}" stroke-width="1">${shown.buys.map(dot).join("")}</g>`,
   ]);
@@ -430,12 +468,26 @@ console.log(
     ` between ${pct(Math.min(...gaps))} and ${pct(Math.max(...gaps))} over the whole stretch, with ${inside(picked.talon, fall).buys.length} talon buys.`,
 );
 
+const farTimer = farUnder(picked.timer, days);
+const farTalon = farUnder(picked.talon, days);
+console.log(
+  `more than ${FAR_UNDER * 100}% under the 12h high in the ${SHOWN_HOURS} hours drawn (the shaded bands): timer ${farTimer.hours.toFixed(1)} hours in ${farTimer.stretches.length} stretches, talon ${farTalon.hours.toFixed(1)} hours in ${farTalon.stretches.length}.`,
+);
+// What selling into rises costs the chart: the top of the week, and the price on average.
+const top = (run: Run) => Math.max(...run.path.map((point) => point[1]));
+const average = (run: Run) => mean(run.path.map((point) => point[1]));
+console.log(
+  `the other side, over all ${SEEDS} markets: talon's highest price of the week is ${pct(mean(runs.map((run) => top(run.talon) / top(run.timer) - 1)))} against the timer's on average,` +
+    ` its average price over the week ${pct(mean(runs.map((run) => average(run.talon) / average(run.timer) - 1)))}` +
+    ` (the higher of the two in ${runs.filter((run) => average(run.talon) > average(run.timer)).length} markets).`,
+);
+
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "../../web");
 const shownTrades = [picked.timer, picked.talon].flatMap((run) => [...inside(run, days).buys, ...inside(run, days).sells]);
 const radius = radiusFor(Math.max(...shownTrades.map((trade) => trade.sol)));
 const most = Math.max(...inHand(picked.timer), ...inHand(picked.talon));
 writeFileSync(resolve(web, "figure-timer.svg"), drawTrades(picked.timer, days, TIMER_INK, radius));
-writeFileSync(resolve(web, "figure-talon.svg"), drawTrades(picked.talon, days, TALON_INK, radius));
+writeFileSync(resolve(web, "figure-talon.svg"), drawTrades(picked.talon, days, TALON_INK, radius, true));
 writeFileSync(resolve(web, "figure-timer-wallet.svg"), drawWallet(picked.timer, days, TIMER_INK, most));
 writeFileSync(resolve(web, "figure-talon-wallet.svg"), drawWallet(picked.talon, days, TALON_INK, most));
 writeFileSync(resolve(web, "figure-fall.svg"), drawFall(picked.timer, picked.talon, fall));
