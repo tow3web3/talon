@@ -335,11 +335,11 @@ and only if the chain says all its fees reach the wallet under a split that is l
 [docs/service.md](docs/service.md) has the rules, the settings, the running costs, and what
 to settle before opening it to other people's money.
 
-The bot behind talon.markets has run in this mode with real sending since 31 December 2026,
+The bot behind talon.markets has run in this mode with real sending since 30 December 2026,
 for up to five tokens to start with, each limited to 0.05 SOL an order and 0.2 SOL of buys
 a day. Fees routed to its wallet stay there for good and only the bot spends them: the
-"add your token" page says so before anything is signed. It is one day old and has no
-track record.
+"add your token" page says so before anything is signed. It is new and has no track
+record.
 
 ### Create the token
 
