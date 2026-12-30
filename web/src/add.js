@@ -355,7 +355,7 @@ let shownShare = 0;
 function showShare(to) {
   shownShare = shareFor(to);
   $("plan-cut-row").hidden = !shownShare;
-  setText("plan-cut", shownShare ? `${percentText(shownShare)} of your token's creator fees, as they arrive` : "");
+  setText("plan-cut", shownShare ? `${percentText(shownShare)} of your token's creator fees` : "");
 }
 
 let ticket = 0;
