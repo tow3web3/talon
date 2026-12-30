@@ -46,7 +46,7 @@ falls.
 <table>
   <tr>
     <td width="50%"><b>A buyback on a timer</b><br /><img src="web/figure-timer.svg" alt="Three days of a simulated price chart. The timer's small buys form an unbroken line of dots along the whole curve, peaks included." /><br /><img src="web/figure-timer-wallet.svg" alt="The SOL the timer buyback holds over the same three days: a flat line at zero." /></td>
-    <td width="50%"><b>talon</b><br /><img src="web/figure-talon.svg" alt="The same three days. talon's buys, in orange, sit in the falls and grow as each fall deepens. Its sales, in blue, sit on the rises that follow." /><br /><img src="web/figure-talon-wallet.svg" alt="The SOL talon holds over the same three days, on the same scale: between 23.2 and 48.3 SOL, stepping down at each fall." /></td>
+    <td width="50%"><b>talon</b><br /><img src="web/figure-talon.svg" alt="The same three days. talon's buys, in orange, sit in the falls and grow as each fall deepens. Its sales, in blue, sit on the rises that follow." /><br /><img src="web/figure-talon-wallet.svg" alt="The SOL talon holds over the same three days, on the same scale: between 17.1 and 50.4 SOL, stepping down at each fall." /></td>
   </tr>
 </table>
 
@@ -56,38 +56,41 @@ run twice.
 
 | Over 24 simulated weeks | Timer buyback | talon |
 | --- | ---: | ---: |
-| SOL spent within 10% of the 12-hour high | 47% | **25%** |
-| SOL spent within 5% of it | 25% | **7.3%** |
-| SOL in hand when a fall begins | 0.06 | **26** |
-| Buys per week | 1,008 | 137 |
-| SOL spent on buys, from 88 SOL of fees | 87.9 | **111.8** |
-| SOL taken in by sales, and the profit in it | never sells | 62.2, profit 10.4 |
-| Deepest fall of the week, under the 12-hour high | 36.4% | **35.0%** |
-| Time the price spent more than 20% under that high | 20.8% | **17.5%** |
-| Price at the end of the week, against the start (median) | ×1.19 | ×1.19 |
-| Treasury worth at the end | 93.6 SOL | 92.7 SOL |
+| SOL spent within 10% of the 12-hour high | 47% | **39%** |
+| SOL spent within 5% of it | 25% | **15%** |
+| SOL in hand when a fall begins | 0.06 | **24** |
+| Buys per week | 1,008 | 257 |
+| SOL spent on buys, from about 89 SOL of fees | 87.9 | **192.2** |
+| SOL taken in by sales, and the profit in it | never sells | 134.7, profit 14.8 |
+| Deepest fall of the week, under the 12-hour high | 36.4% | **34.0%** |
+| Time the price spent more than 20% under that high | 20.8% | **14.9%** |
+| Price at the end of the week, against the start (median) | ×1.19 | ×1.20 |
+| Treasury worth at the end | 93.6 SOL | 94.9 SOL |
 
 <p align="center">
-  <img src="web/figure-fall.svg" width="600" alt="Seven hours around the deepest fall of those three days, with the price under each bot on the same axes. talon's buys arrive as the price falls, the largest at the bottom and at the next low. The two lines run close together. At the bottom talon's price is about 2% above the timer's, and the gap closes in the hours that follow." />
+  <img src="web/figure-fall.svg" width="600" alt="Seven hours around the deepest fall of those three days, with the price under each bot on the same axes. talon's buys arrive as the price falls, the largest at the first low. The two lines run close together, talon's a little above. At the lowest point talon's price is 2.6% above the timer's." />
 </p>
 
 The deepest fall of those three days, closer up: the price with the timer buyback in grey,
 the price with talon in orange, talon's buys as bars along the bottom.
 
-Read the last rows too. Buying at better moments did not leave the treasury worth more in
-simulation, and the price ended the week in the same place. What changes is *when* the
-buying arrives. It lands while the price is falling, so the fall stops a little higher (in
-23 of the 24 markets) and the price spends less time far under its high (in all 24). The
-effect is small, because the fees are small next to the trading: 0.75% of every trade,
-pump.fun's rate for a token of that size. At the lowest point of a fall talon's price sits
-about 1.5% above the timer's, and there is no lasting gap before or after. It softens the
-falls. It does not hold a chart up. The market is made up and cannot settle how much of
-this carries over to a real chart. Reproduce the figures and the pictures with
-`npm run compare -- 7 24` and `npm run figure`.
+Read the last rows too. Buying at better moments left the treasury worth about the same in
+simulation (1 SOL more out of 94, too small a gap in a made-up market to call an edge), and
+the price ended the week in the same place. What changes is *when* the buying arrives. It
+lands while the price is falling, so the fall stops a little higher (in 23 of the 24
+markets) and the price spends less time far under its high (in all 24). The effect is
+small, because the fees are small next to the trading: 0.75% of every trade, pump.fun's
+rate for a token of that size. At the lowest point of a fall talon's price sits about 2.6%
+above the timer's, and a week later the two prices are 0.1% apart. It softens the falls. It
+does not hold a chart up. The market is made up and cannot settle how much of this carries
+over to a real chart. Reproduce the figures and the pictures with `npm run compare -- 7 24`
+and `npm run figure`.
 
-The same settings cost more when a token only falls. Every dip bought is then followed by a
-lower one, and buying small dips often spends more of the treasury on the way down than
-waiting for deep ones would.
+These settings trade often: a first small buy 2% under the high, and sales from 8% above a
+lot's cost. That has a price. 39% of the SOL is spent within 10% of the high, where the
+slower ladder these settings replaced spent 25% (a timer: 47%). And it costs more when a
+token only falls: every dip bought is then followed by a lower one, and buying small dips
+often spends more of the treasury on the way down than waiting for deep ones would.
 
 ## How it works
 
@@ -120,17 +123,17 @@ the price sits under it. Seven rungs sit below that high:
 
 | Rung | Fall from the 4-hour high | Share of the treasury spent |
 | ---: | ---: | ---: |
-| 1 | 3% | 1% |
-| 2 | 5.5% | 2% |
-| 3 | 8.5% | 5% |
-| 4 | 12% | 10% |
-| 5 | 16% | 20% |
-| 6 | 20.5% | 32% |
-| 7 | 26% | 45% |
+| 1 | 2% | 1% |
+| 2 | 4% | 2% |
+| 3 | 6.5% | 5% |
+| 4 | 10% | 10% |
+| 5 | 14% | 20% |
+| 6 | 19% | 32% |
+| 7 | 25% | 45% |
 
-- The shallow rungs are small and come round often: about 17 buy orders a day in the
-  simulator, the first a little over an hour after starting, and never more than 11 hours
-  between two. The deep ones are rare and carry most of the money.
+- The shallow rungs are small and come round often: about 31 buy orders a day in the
+  simulator, the first under an hour after starting, and never more than 6 hours between
+  two. The deep ones are rare and carry most of the money.
 - Rung depths stretch when the token is volatile and tighten when it is calm (0.6× to 2×),
   so a normal wiggle on a wild day is not a "dip".
 - The high is four hours old at most. After a long fall it comes down with the price, and
@@ -138,20 +141,21 @@ the price sits under it. Seven rungs sit below that high:
 - **Falling-knife guard.** A rung that is reached while the price is still dropping fast
   waits for the fall to slow, for up to five minutes, before it buys.
 - Buys go out in slices, each moving the price by 1.5% at most.
-- A rung buys once, then is ready again only after the price has recovered halfway back,
-  and no sooner than 15 minutes later. A rung reached with nothing to spend is not used
-  up: fees that arrive while the dip lasts still buy it.
+- A rung buys once, then is ready again once the price has come back a quarter of the way
+  to the high, and no sooner than 5 minutes later: a token that swings is bought on each
+  swing. A rung reached with nothing to spend is not used up: fees that arrive while the
+  dip lasts still buy it.
 - At most 90% of the treasury is spent in any 24 hours.
 - While the treasury is young, a rung whose share would be smaller than the smallest order
   (0.01 SOL) spends that smallest order instead, so the ladder acts from the first fees on.
 
 **Selling.** Every buy is kept as its own lot with its own cost. A lot is sold only when the
-price is above its cost plus a margin (12% by default), cheapest lots first, only while the
+price is above its cost plus a margin (8% by default), cheapest lots first, only while the
 price is within 3% of its one-hour high, and only as a share of what other traders are net
-buying (10% by default). Sells are sliced too, each moving the price by 0.4% at most, with
-no more than 8% of the holdings sold in any hour. While the holdings are small, 8% of them
-is less than the smallest order (0.01 SOL): the hour then allows one smallest order instead,
-so a small position can still take its profit. The SOL goes back to the treasury.
+buying (15% by default). Sells are sliced too, each moving the price by 0.4% at most, with
+no more than 20% of the holdings sold in any hour. While the holdings are small, 20% of
+them is less than the smallest order (0.01 SOL): the hour then allows one smallest order
+instead, so a small position can still take its profit. The SOL goes back to the treasury.
 
 **Never.** SOL never leaves the treasury except to buy the token. No sell realises a loss.
 The bot never trades to create volume: every order answers a fall or real buying.
@@ -209,8 +213,8 @@ sentences that are published word for word.
 | --- | --- | ---: | --- |
 | `depthScale` | 0.6 to 2.5 | 1 | Multiplies every rung depth. Higher waits for deeper falls. |
 | `sizeScale` | 0.25 to 1.5 | 1 | Multiplies what each rung spends. |
-| `minProfit` | 5% to 75% | 12% | Gain over a lot's cost needed before it is sold. |
-| `sellParticipation` | 2% to 25% | 10% | Share of other traders' net buying that is sold into. |
+| `minProfit` | 5% to 75% | 8% | Gain over a lot's cost needed before it is sold. |
+| `sellParticipation` | 2% to 30% | 15% | Share of other traders' net buying that is sold into. |
 | `pauseBuys` | on / off | off | Stops buying, for a token that is failing rather than dipping. |
 | `pauseSells` | on / off | off | Stops selling, when a sale would hurt a fragile recovery. |
 
@@ -258,7 +262,7 @@ faster than real time, with the website on top.
 | `npm run check` | Live mode's read-only preflight: reads the chain, simulates orders, sends nothing. |
 | `npm run keygen` | Creates the bot's wallet in `bot/keys/` and prints its public address. |
 | `npm run launch` | Creates the token on pump.fun from the bot's wallet. A dry run unless `--send` (see [Create the token](#create-the-token)). |
-| `npm test` | The 204 tests. |
+| `npm test` | The 213 tests. |
 | `npm run compare -- 7 24` | talon against a timer buyback and against no buyback: 24 made-up markets, 7 days each. |
 | `npm run figure` | Redraws the comparison pictures above. |
 
@@ -317,7 +321,7 @@ The simplest way to make it the creator is to create the token from it: step 3.
    (every trade on the site links to its transaction). Raise the limits only after that.
    The bot keeps 0.03 SOL back for network fees and never sends an order under 0.01 SOL. On
    a treasury this small every rung spends that 0.01 SOL, so the first buys are tiny and
-   arrive on the first 3% dip. They grow with the fees.
+   arrive on the first 2% dip. They grow with the fees.
 8. **Publish.** Run the bot on a machine that stays up: [docs/hosting.md](docs/hosting.md)
    sets up a server with `https` in a few commands. Put its address in `apiUrl` in
    `web/config.js` together with `contract` and `wallet`, and deploy the site.
@@ -335,11 +339,13 @@ and only if the chain says all its fees reach the wallet under a split that is l
 [docs/service.md](docs/service.md) has the rules, the settings, the running costs, and what
 to settle before opening it to other people's money.
 
-The bot behind talon.markets has run in this mode with real sending since 30 December 2026,
-for up to five tokens to start with, each limited to 0.05 SOL an order and 0.2 SOL of buys
-a day. Fees routed to its wallet stay there for good and only the bot spends them: the
-"add your token" page says so before anything is signed. It is new and has no track
-record.
+The bot behind talon.markets has run in this mode with real sending since 30 December 2026.
+It keeps 2% of each connected token's creator fees as they arrive (`SERVICE_CUT_PCT`), at the
+rate in force when the token was connected, and nothing of its own token's. It runs without
+the two ceilings: what sizes an order there is the token's own fees and the depth of its
+market. Fees routed to its wallet stay there for good and only the bot spends them: the
+"add your token" page says so, and states the share, before anything is signed. It is new
+and has no track record.
 
 ### Create the token
 
@@ -370,6 +376,9 @@ What keeps it safe:
 
 - **Hard limits.** `MAX_ORDER_SOL` and `MAX_DAILY_BUY_SOL` cap buys whatever the strategy asks
   for. An order can never cost more than its budget: the slippage allowance is taken out of it.
+  Setting one to `none` switches it off: the engine's own rules then size every order (slices
+  of 1.5% price impact, 90% of the treasury in 24 hours at most). Keep them on until you
+  have watched the bot trade your token.
 - **Simulate first.** Every transaction is simulated on the network before it is signed. If
   the simulation fails, nothing is sent.
 - **Stop switch.** Create a file named `STOP` in `bot/data/`. No transaction is sent until
@@ -462,7 +471,7 @@ Read this before you trust it with money.
   the position ended about 30% above its cost on a token that rose 34% in its last hour.
   That was a flaw in the selling rules, not the market: in a pool far larger than the
   position (about 900 SOL against 0.2), the smallest slice worth selling was more than the 8% of
-  the holdings allowed in an hour, so no sale could ever go out. The rule is changed (see
+  the holdings then allowed in an hour, so no sale could ever go out. The rule is changed (see
   "Selling" above) and has two tests. With the new rule the same token was rehearsed
   again that evening, for two hours: nine buys at dips of 7% to 20%, and a first sale, 0.012
   SOL at 21% over that lot's cost. The position ended worth about half more than it had
@@ -567,7 +576,7 @@ bot/
   src/service/   several tokens from one wallet: per-token books, the token list, the supervisor
   src/sim/       the made-up market
   src/feeds/     real prices for paper mode
-  test/          204 tests
+  test/          213 tests
 web/             the site
 deploy/          the server setup: the bot behind https (with the Dockerfile at the root)
 docs/            how the strategist works, how to host the bot, how to run it for several tokens

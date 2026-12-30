@@ -212,6 +212,19 @@ test("a payout in another currency cannot take the place of a real one in the sa
   assert.deepEqual(record.payouts, [{ mint: MINT, lamports: 1_000_000_000 }], "only the payout made in SOL counts, and it counts in full");
 });
 
+test("the bot's own fee collection says what pump.fun paid in it, and is booked even by a node that kept nothing of it", async () => {
+  const claim = { signature: "own-claim", keys: [WALLET, MINT, PUMP], pre: [1_000, 0, 1], post: [500_995_000, 0, 1], inner: [{ program: PUMP, data: payoutEvent(MINT, [[WALLET, 10_000]], 501_000_000n) }] };
+  const { call } = node([claim, { ...claim, signature: "own-claim-bare", innerLost: true }, { signature: "own-sale", keys: [WALLET, MINT, PUMP], pre: [10, 0, 1], post: [900, 0, 1] }]);
+  const history = new ChainHistory(call, WALLET);
+
+  const record = (await history.record("own-claim"))!;
+  assert.equal(record.signed, true);
+  assert.deepEqual(record.payouts, [{ mint: MINT, lamports: 501_000_000 }]);
+  // Its token gets the whole of it either way, so nothing waits: only the operator's cut goes untaken.
+  assert.deepEqual((await history.record("own-claim-bare"))!.payouts, []);
+  assert.deepEqual((await history.record("own-sale"))!.payouts, [], "a sale brings SOL in too, and is no payout");
+});
+
 test("someone else's transaction is not read until a node can say what ran inside it", async () => {
   const transactions: FakeTx[] = [
     { signature: "crank", keys: [OTHER, WALLET, PUMP], pre: [9, 0, 1], post: [4, 500, 1], inner: [{ program: PUMP, data: payoutEvent(MINT, [[WALLET, 10_000]], 500n) }], innerLost: true },

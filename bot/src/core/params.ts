@@ -90,20 +90,22 @@ export const DEFAULT_PARAMS: Params = {
   // Seven rungs. The shallow ones are small and come round often, so the bot is seen at
   // work within the hour. The deep ones are rare and carry most of the money.
   tiers: [
-    { depth: 0.03, size: 0.01 },
-    { depth: 0.055, size: 0.02 },
-    { depth: 0.085, size: 0.05 },
-    { depth: 0.12, size: 0.1 },
-    { depth: 0.16, size: 0.2 },
-    { depth: 0.205, size: 0.32 },
-    { depth: 0.26, size: 0.45 },
+    { depth: 0.02, size: 0.01 },
+    { depth: 0.04, size: 0.02 },
+    { depth: 0.065, size: 0.05 },
+    { depth: 0.1, size: 0.1 },
+    { depth: 0.14, size: 0.2 },
+    { depth: 0.19, size: 0.32 },
+    { depth: 0.25, size: 0.45 },
   ],
   // Four hours: after a fall the reference high comes down with the price, so the ladder
   // goes back to work on the new range instead of staying silent for half a day.
   lookbackMin: 240,
   warmupMin: 15,
-  rearmFrac: 0.5,
-  rungCooldownMin: 15,
+  // A rung is ready again once the price has come back a quarter of the way, five minutes
+  // later at the soonest: a token that swings is bought on each swing, not once a day.
+  rearmFrac: 0.75,
+  rungCooldownMin: 5,
 
   autoVolScale: true,
   volRefPerMin: 0.00373,
@@ -127,7 +129,7 @@ export const DEFAULT_PARAMS: Params = {
   maxSellBoost: 3,
   maxSellImpact: 0.004,
   sellSliceIntervalSec: 30,
-  maxSellFracPerHour: 0.08,
+  maxSellFracPerHour: 0.2,
   minSellPoolFrac: 0.0003,
   glideLookbackMin: 60,
   glideBand: 0.03,
@@ -139,8 +141,8 @@ export const DEFAULT_PARAMS: Params = {
 export const DEFAULT_TUNABLES: Tunables = {
   depthScale: 1,
   sizeScale: 1,
-  minProfit: 0.12,
-  sellParticipation: 0.1,
+  minProfit: 0.08,
+  sellParticipation: 0.15,
   pauseBuys: false,
   pauseSells: false,
 };
@@ -150,7 +152,7 @@ export const TUNABLE_BOUNDS = {
   depthScale: [0.6, 2.5],
   sizeScale: [0.25, 1.5],
   minProfit: [0.05, 0.75],
-  sellParticipation: [0.02, 0.25],
+  sellParticipation: [0.02, 0.3],
 } as const;
 
 type NumericTunable = keyof typeof TUNABLE_BOUNDS;

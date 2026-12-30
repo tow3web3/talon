@@ -47,6 +47,8 @@ export interface Movement {
   heldFor?: string;
   /** For SOL booked to the house: pump.fun reported paying out more than arrived, so no token was credited. */
   unexplained?: boolean;
+  /** For SOL booked to the house: the token whose creator fees it is the operator's cut of. */
+  cutFrom?: string;
 }
 
 interface BooksFile {
@@ -62,11 +64,15 @@ interface BooksFile {
   unclaimed: Record<string, number>;
   /** The last transactions booked, oldest first: none of them is ever booked again, whatever a node lists. */
   recent: string[];
+  /** The operator's cut of each token's creator fees so far, by token. It is part of the house. */
+  cut?: Record<string, number>;
 }
 
 /** How many tokens can have fees waiting for them. Past that, the smallest amount is given up to the house. */
 const MAX_UNCLAIMED = 2_000;
 const MAX_REMEMBERED = 500;
+/** The operator's cut of a token's fees can never be all of them. */
+const MAX_CUT_BPS = 5_000;
 /** One reading books this many transactions at most, so a wallet flooded with them does not hold everything else up. */
 const MAX_PER_READ = 200;
 /**
@@ -99,12 +105,20 @@ function remember(set: Set<string> | Map<string, string>, signature: string, val
  *     amount it reported. Everything else belongs to the house.
  *
  * The house fronts network fees and is never spent on a buy.
+ *
+ * The operator may keep a cut of a token's creator fees: a rate set per token when it is
+ * taken on. It is taken as the fees are booked, moves from the token to the house, and is
+ * counted token by token.
  */
 export class WalletBooks {
   /** Called for every change booked, in order. */
   onMovement?: (movement: Movement) => void;
 
   private readonly tracked = new Map<string, Set<string>>();
+  /** The operator's cut of each tracked token's creator fees, in basis points. */
+  private readonly rates = new Map<string, number>();
+  /** The cut taken in each of the last transactions booked. */
+  private readonly cuts = new Map<string, number>();
   private readonly seen: Set<string>;
   /** Orders the bot sent that the history has not shown yet, and the token each was sent for. */
   private readonly awaited = new Map<string, string>();
@@ -193,20 +207,35 @@ export class WalletBooks {
 
   /**
    * Starts booking a token. `accounts` are the addresses only that token's orders touch:
-   * they tell the bot's own transactions apart. Creator fees pump.fun paid to the wallet
-   * for this token before it was known move from the house to the token. Returns how much moved.
+   * they tell the bot's own transactions apart. `cutBps` is the operator's cut of the
+   * token's creator fees, in basis points. Creator fees pump.fun paid to the wallet for
+   * this token before it was known move from the house to the token, less that cut.
+   * Returns how much moved.
    */
-  track(mint: string, accounts: string[]): number {
+  track(mint: string, accounts: string[], cutBps = 0): number {
     this.tracked.set(mint, new Set(accounts.filter((account) => account && account !== this.file.wallet)));
+    this.rates.set(mint, Number.isFinite(cutBps) ? Math.min(MAX_CUT_BPS, Math.max(0, Math.floor(cutBps))) : 0);
     this.file.tokens[mint] ??= 0;
-    const moved = this.file.unclaimed[mint] ?? 0;
-    if (moved) {
+    const waiting = this.file.unclaimed[mint] ?? 0;
+    let moved = 0;
+    if (waiting) {
       delete this.file.unclaimed[mint];
+      moved = waiting - this.cut(mint, waiting);
       this.file.house -= moved;
       this.file.tokens[mint]! += moved;
     }
     this.save();
     return moved;
+  }
+
+  /** The operator's cut of a token's creator fees so far, in lamports. */
+  cutTaken(mint: string): number {
+    return this.file.cut?.[mint] ?? 0;
+  }
+
+  /** The cut taken in one transaction, among the last ones booked. */
+  cutIn(signature: string): number {
+    return this.cuts.get(signature) ?? 0;
   }
 
   /**
@@ -311,8 +340,16 @@ export class WalletBooks {
       const owners = this.owners(record.accounts);
       const mint = this.awaited.get(signature) ?? this.unsure.get(signature) ?? (owners.length === 1 ? owners[0] : undefined);
       if (mint !== undefined) {
-        this.file.tokens[mint] = this.balance(mint) + lamports;
-        return [{ mint, lamports, signature, own: true }];
+        // A fee collection the bot sent itself: the cut is on what it brought in, network fee paid.
+        const fees = record.payouts.reduce((sum, payout) => (payout.mint === mint && payout.lamports > 0 ? sum + Math.round(payout.lamports) : sum), 0);
+        const cut = this.cut(mint, Math.min(fees, lamports), signature);
+        this.file.tokens[mint] = this.balance(mint) + lamports - cut;
+        if (!cut) return [{ mint, lamports, signature, own: true }];
+        this.file.house += cut;
+        return [
+          { mint, lamports: lamports - cut, signature, own: true },
+          { mint: null, lamports: cut, signature, own: true, cutFrom: mint },
+        ];
       }
       // No token, or more than one: a transfer made by hand from the wallet.
       this.file.house += lamports;
@@ -339,8 +376,13 @@ export class WalletBooks {
     for (const [mint, amount] of due) {
       rest -= amount;
       if (this.tracked.has(mint)) {
-        this.file.tokens[mint] = this.balance(mint) + amount;
-        movements.push({ mint, lamports: amount, signature, own: false });
+        const cut = this.cut(mint, amount, signature);
+        this.file.tokens[mint] = this.balance(mint) + amount - cut;
+        movements.push({ mint, lamports: amount - cut, signature, own: false });
+        if (cut) {
+          this.file.house += cut;
+          movements.push({ mint: null, lamports: cut, signature, own: false, cutFrom: mint });
+        }
       } else {
         this.file.house += amount;
         this.keep(mint, amount);
@@ -352,6 +394,22 @@ export class WalletBooks {
       movements.push({ mint: null, lamports: rest, signature, own: false });
     }
     return movements;
+  }
+
+  /**
+   * The operator's cut of `fees` lamports of a token's creator fees, rounded down, and
+   * counted for that token. The caller moves it to the house.
+   */
+  private cut(mint: string, fees: number, signature?: string): number {
+    const cut = Math.floor((Math.max(0, fees) * (this.rates.get(mint) ?? 0)) / 10_000);
+    if (!cut) return 0;
+    const taken = (this.file.cut ??= {});
+    taken[mint] = (taken[mint] ?? 0) + cut;
+    if (signature) {
+      this.cuts.set(signature, (this.cuts.get(signature) ?? 0) + cut);
+      if (this.cuts.size > MAX_REMEMBERED) this.cuts.delete(this.cuts.keys().next().value!);
+    }
+    return cut;
   }
 
   /** Sets fees aside, inside the house, for a token that is not connected. */

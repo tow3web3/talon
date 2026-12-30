@@ -14,7 +14,7 @@ export const STRESS = {
 export const MAX_STEP = {
   depthScale: 0.2,
   sizeScale: 0.2,
-  minProfit: 0.03,
+  minProfit: 0.01,
   sellParticipation: 0.03,
 } as const;
 

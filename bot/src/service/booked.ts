@@ -92,8 +92,11 @@ export class BookedChain implements Chain {
     return this.inner.claimable();
   }
 
-  claim(run: Run): Promise<Attempt> {
-    return this.booked(run, () => this.inner.claim(run));
+  async claim(run: Run): Promise<Attempt> {
+    const attempt = await this.booked(run, () => this.inner.claim(run));
+    // The operator's cut of what was collected went to the house: the token is told what it kept.
+    const cut = attempt.change?.signature ? this.books.cutIn(attempt.change.signature) : 0;
+    return cut && attempt.change ? { ...attempt, change: { ...attempt.change, sol: attempt.change.sol - cut / LAMPORTS_PER_SOL } } : attempt;
   }
 
   /** This token's own SOL in the wallet. Never negative: a token cannot spend what it owes. */

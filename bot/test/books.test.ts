@@ -28,9 +28,9 @@ class ScriptedHistory implements WalletHistory {
     this.lamports += lamports;
     this.records.push({ signature, lamports, signed: rest.signed, accounts: [WALLET, ...rest.accounts], payouts: rest.payouts, after: this.lamports });
   }
-  /** A transaction the wallet signed. */
-  own(signature: string, lamports: number, accounts: string[]): void {
-    this.write(signature, lamports, { signed: true, accounts, payouts: [] });
+  /** A transaction the wallet signed, with what pump.fun reported paying the wallet in it (a fee collection). */
+  own(signature: string, lamports: number, accounts: string[], payouts: Payout[] = []): void {
+    this.write(signature, lamports, { signed: true, accounts, payouts });
   }
   /** Someone else's transaction, with what pump.fun reported paying the wallet in it. */
   theirs(signature: string, lamports: number, naming: string[], payouts: Payout[] = []): void {
@@ -179,6 +179,82 @@ test("when pump.fun reports paying out more than arrived, no token is credited o
   assert.equal(books.house, OPENING + 0.05 * SOL + 0.02 * SOL, "the rest is the house's");
   assert.equal(seen.find((movement) => movement.signature === "over-reported")!.unexplained, true, "and the operator is told");
   assert.equal(books.gap(history.held), 0);
+});
+
+test("the operator's cut of a token's fees moves to the house as they are booked, and is counted token by token", async () => {
+  const { books, history, seen } = await fresh();
+  books.track("AAA", ["curve-A"], 200); // 2%
+  books.track("BBB", ["curve-B"], 500); // 5%: taken on under another rate
+  books.track("CCC", ["curve-C"]); // none
+
+  // Someone else has each token's fees paid out.
+  history.theirs("crank-A", 0.5 * SOL, ["someone"], [{ mint: "AAA", lamports: 0.5 * SOL }]);
+  history.theirs("crank-B", 0.1 * SOL, ["someone"], [{ mint: "BBB", lamports: 0.1 * SOL }]);
+  history.theirs("crank-C", 0.3 * SOL, ["someone"], [{ mint: "CCC", lamports: 0.3 * SOL }]);
+  await books.sync();
+  assert.equal(books.balance("AAA"), 0.49 * SOL);
+  assert.equal(books.balance("BBB"), 0.095 * SOL);
+  assert.equal(books.balance("CCC"), 0.3 * SOL);
+  assert.equal(books.house, OPENING + 0.01 * SOL + 0.005 * SOL);
+  assert.deepEqual([books.cutTaken("AAA"), books.cutTaken("BBB"), books.cutTaken("CCC")], [0.01 * SOL, 0.005 * SOL, 0]);
+  assert.equal(books.cutIn("crank-A"), 0.01 * SOL);
+  assert.equal(books.gap(history.held), 0, "the cut moves between accounts: the books still add up to the wallet");
+  assert.deepEqual(
+    seen.filter((movement) => movement.signature === "crank-A"),
+    [
+      { mint: "AAA", lamports: 0.49 * SOL, signature: "crank-A", own: false },
+      { mint: null, lamports: 0.01 * SOL, signature: "crank-A", own: false, cutFrom: "AAA" },
+    ],
+  );
+
+  // The bot's own collection: the cut is on what reached the wallet, network fee paid.
+  history.own("claim-A", 0.2 * SOL - 5_000, ["curve-A"], [{ mint: "AAA", lamports: 0.2 * SOL }]);
+  // Its own buy and its own sale are not fees: nothing is taken from them.
+  history.own("buy-A", -0.1 * SOL, ["curve-A"]);
+  history.own("sell-A", 0.15 * SOL, ["curve-A"]);
+  await books.sync();
+  const cut = Math.floor(((0.2 * SOL - 5_000) * 200) / 10_000);
+  assert.equal(books.cutIn("claim-A"), cut);
+  assert.equal(books.cutIn("sell-A"), 0);
+  assert.equal(books.balance("AAA"), 0.49 * SOL + (0.2 * SOL - 5_000 - cut) - 0.1 * SOL + 0.15 * SOL);
+  assert.equal(books.cutTaken("AAA"), 0.01 * SOL + cut);
+  assert.equal(books.gap(history.held), 0);
+
+  // Always rounded down: an amount too small to take 2% of costs its token nothing.
+  history.theirs("dust", 49, ["someone"], [{ mint: "AAA", lamports: 49 }]);
+  await books.sync();
+  assert.equal(books.cutIn("dust"), 0);
+});
+
+test("fees that waited for a token are handed over less the cut it is taken on at", async () => {
+  const { books, history, path } = await fresh();
+  history.theirs("early", 0.07 * SOL, ["someone"], [{ mint: "CCC", lamports: 0.07 * SOL }]);
+  await books.sync();
+  assert.equal(books.house, OPENING + 0.07 * SOL, "kept whole while the token is not connected");
+
+  assert.equal(books.track("CCC", ["curve-C"], 200), 0.0686 * SOL, "what moved to the token");
+  assert.equal(books.balance("CCC"), 0.0686 * SOL);
+  assert.equal(books.cutTaken("CCC"), 0.0014 * SOL);
+  assert.equal(books.house, OPENING + 0.0014 * SOL);
+  assert.equal(books.gap(history.held), 0);
+
+  // What was taken is remembered across a restart, and tracking the token again takes nothing more.
+  const again = await WalletBooks.open({ path, wallet: WALLET, history });
+  assert.equal(again.track("CCC", ["curve-C"], 200), 0);
+  assert.equal(again.cutTaken("CCC"), 0.0014 * SOL);
+  assert.equal(again.balance("CCC"), 0.0686 * SOL);
+});
+
+test("the cut can never be most of a token's fees, whatever rate is asked for", async () => {
+  const { books, history } = await fresh();
+  books.track("AAA", ["curve-A"], 20_000);
+  books.track("BBB", ["curve-B"], -300);
+  books.track("CCC", ["curve-C"], Number.NaN);
+  for (const mint of ["AAA", "BBB", "CCC"]) history.theirs(`crank-${mint}`, 1 * SOL, ["someone"], [{ mint, lamports: 1 * SOL }]);
+  await books.sync();
+  assert.equal(books.balance("AAA"), 0.5 * SOL, "half at most");
+  assert.equal(books.balance("BBB"), 1 * SOL);
+  assert.equal(books.balance("CCC"), 1 * SOL);
 });
 
 test("the fee of an order that failed is charged to the token that tried it", async () => {

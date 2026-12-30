@@ -78,7 +78,7 @@ test("never buys when there is no dip", () => {
   h.hold(1, 30);
   h.glide(1, 1.5, 120);
   h.hold(1.5, 60);
-  h.glide(1.5, 1.47, 30); // 2% off the high: shallower than the first rung
+  h.glide(1.5, 1.485, 30); // 1% off the high: shallower than the first rung
   assert.equal(h.bought(), 0);
   assert.equal(h.engine.view().status, "PERCHED");
 });
@@ -86,8 +86,8 @@ test("never buys when there is no dip", () => {
 test("a deeper dip spends more, rung by rung", () => {
   const shallow = new Harness({ seedSol: 10 });
   shallow.hold(1, 30);
-  shallow.glide(1, 0.96, 60); // 4%: first rung only
-  shallow.hold(0.96, 20);
+  shallow.glide(1, 0.97, 60); // 3%: first rung only
+  shallow.hold(0.97, 20);
 
   const deep = new Harness({ seedSol: 10 });
   deep.hold(1, 30);
@@ -119,8 +119,8 @@ test("a young treasury buys the smallest order rather than nothing", () => {
   // 0.1 SOL to spend: the first rung's 1% share would be 0.001 SOL, under the smallest order.
   const h = new Harness({ seedSol: 0.13 });
   h.hold(1, 30);
-  h.glide(1, 0.96, 60);
-  h.hold(0.96, 20);
+  h.glide(1, 0.97, 60);
+  h.hold(0.97, 20);
   const min = h.engine.params.minOrderSol;
   assert.equal(h.fills.length, 1);
   assert.ok(Math.abs(h.bought() - min) < 1e-9, `spent ${h.bought()}, the smallest order is ${min}`);
@@ -137,20 +137,20 @@ test("a dip met with nothing to spend is still bought when fees arrive during it
   // A token that has just been connected: no SOL of its own yet.
   const h = new Harness({ seedSol: 0 });
   h.hold(1, 30);
-  h.glide(1, 0.96, 60);
-  h.hold(0.96, 20);
+  h.glide(1, 0.97, 60);
+  h.hold(0.97, 20);
   assert.equal(h.bought(), 0, "nothing to spend, nothing bought");
 
   // Fees arrive while price is still in the dip: the rung was not used up by the empty attempt.
   h.engine.onFees(0.05);
-  h.hold(0.96, 5);
+  h.hold(0.97, 5);
   const min = h.engine.params.minOrderSol;
   assert.equal(h.fills.length, 1);
   assert.ok(Math.abs(h.bought() - min) < 1e-9, `spent ${h.bought()}, the smallest order is ${min}`);
 
   // It bought once: the rung is now used until price recovers.
   h.engine.onFees(0.05);
-  h.hold(0.96, 60);
+  h.hold(0.97, 60);
   assert.equal(h.fills.length, 1);
 
   // A dip that closed before any fees came is not bought after the fact.
@@ -225,18 +225,20 @@ test("caps how much of the chest can be deployed in a day", () => {
   assert.ok(h.bought() <= 20 + 1e-6, `spent ${h.bought()} of a 20 SOL daily allowance`);
 });
 
-/** Buys one rung at 0.93, then lifts price to `to` with other traders net buying. */
+/** Buys the first rung on a 3% dip, then lifts price to `to` with other traders net buying. */
 function boughtThenRising(to: number, netFlowSol: number, tunables: Partial<Tunables> = {}) {
   const h = new Harness({ seedSol: 50, tunables });
   h.hold(1, 30);
-  h.glide(1, 0.93, 30);
-  h.hold(0.93, 20);
-  const sells = [...h.glide(0.93, to, 60, netFlowSol), ...h.hold(to, 20, netFlowSol)].filter((o) => o.side === "sell");
+  h.glide(1, 0.97, 30);
+  h.hold(0.97, 20);
+  const sells = [...h.glide(0.97, to, 60, netFlowSol), ...h.hold(to, 20, netFlowSol)].filter((o) => o.side === "sell");
   return { h, sells };
 }
 
 test("does not sell below cost plus the profit margin", () => {
-  const { sells } = boughtThenRising(1.02, 0.5); // +9.7% over a 0.93 cost, margin is 12%
+  const { h, sells } = boughtThenRising(1.03, 0.5); // about 5% over what the rung paid
+  const paid = Math.min(...h.fills.map((f) => f.price));
+  assert.ok(1.03 < paid * (1 + h.engine.tunables.minProfit), "the case this test is about: the rise stops short of the margin");
   assert.equal(sells.length, 0);
 });
 
@@ -252,7 +254,8 @@ test("sells into strength, in profit, as a fraction of net buying", () => {
   const { h, sells } = boughtThenRising(1.2, netFlowPerTick);
   assert.ok(sells.length > 0);
   const sold = h.fills.filter((f) => f.side === "sell");
-  for (const fill of sold) assert.ok(fill.price >= 0.93 * 1.12 - 1e-9, "every sell clears cost plus margin");
+  const paid = Math.min(...h.fills.filter((f) => f.side === "buy").map((f) => f.price));
+  for (const fill of sold) assert.ok(fill.price >= paid * (1 + h.engine.tunables.minProfit) - 1e-9, "every sell clears cost plus margin");
   assert.ok(h.engine.treasury.realizedPnlSol > 0);
 
   // 80 minutes of net buying at 0.05 SOL per tick, sold into at no more than base rate times the boost cap.
@@ -284,8 +287,9 @@ test("limits how much of the bag is sold per hour", () => {
   const { h } = boughtThenRising(1.6, 5); // enormous net buying
   const tr = h.engine.treasury;
   const soldShare = tr.soldTokens / tr.boughtTokens;
-  // Two hours of selling at 8% an hour, measured against the bag at the time.
-  assert.ok(soldShare <= 0.2, `sold ${(soldShare * 100).toFixed(1)}% of the bag in under two hours`);
+  // Under two hours of selling, each hour limited to a share of the bag as it stood then.
+  assert.ok(soldShare > 0, "it does sell");
+  assert.ok(soldShare <= 2 * h.engine.params.maxSellFracPerHour, `sold ${(soldShare * 100).toFixed(1)}% of the bag in under two hours`);
 });
 
 /** Buys a dip with a treasury of `seedSol` in a pool of `poolSol`, then lets the price climb for four hours with other traders net buying. */
@@ -300,9 +304,9 @@ function smallBagInBigPool(seedSol: number, poolSol: number) {
   return { h, bag, sold: h.fills.filter((f) => f.side === "sell") };
 }
 
-test("a small bag still sells: one smallest order an hour when 8% of it would be less", () => {
-  // Half a SOL of treasury in a 900 SOL pool: the bag is worth about 0.04 SOL, 8% of it about 0.004.
-  const { h, bag, sold } = smallBagInBigPool(0.5, 900);
+test("a small bag still sells: one smallest order an hour when its hourly share would be less", () => {
+  // 0.06 SOL of treasury in a 900 SOL pool: it buys three smallest orders, and a fifth of that bag is under one.
+  const { h, bag, sold } = smallBagInBigPool(0.06, 900);
   const min = h.engine.params.minOrderSol;
   assert.ok(bag * 0.9 > min && bag * 1.2 * h.engine.params.maxSellFracPerHour < min, "the case this test is about");
   assert.ok(sold.length >= 2, "it takes profit on the climb");
@@ -312,13 +316,13 @@ test("a small bag still sells: one smallest order an hour when 8% of it would be
 });
 
 test("a bag too small for the pool's usual slice sells what the hour allows", () => {
-  // 50 SOL of treasury in a 9,000 SOL pool: a slice is usually worth 2.7 SOL there, more than 8% of the bag.
+  // 50 SOL of treasury in a 9,000 SOL pool: a slice is usually worth 2.7 SOL there, more than the bag's hourly share.
   const { h, bag, sold } = smallBagInBigPool(50, 9_000);
   const usual = 9_000 * h.engine.params.minSellPoolFrac;
   assert.ok(bag * 1.2 * h.engine.params.maxSellFracPerHour < usual, "the case this test is about");
   assert.ok(sold.length >= 2, "it takes profit on the climb");
   for (const fill of sold) assert.ok(fill.sol >= h.engine.params.minOrderSol && fill.sol < usual);
-  // Three hours and a half of selling at 8% an hour of what is held at the time.
+  // Three hours and a half of selling, each hour limited to a share of what is held at the time.
   const share = h.engine.treasury.soldTokens / bag;
   assert.ok(share <= 4 * h.engine.params.maxSellFracPerHour, `sold ${(share * 100).toFixed(1)}% of the bag`);
 });
@@ -391,7 +395,7 @@ test("a restart carries on from the saved books", () => {
     }
   };
   run(first, 1, 1, 30);
-  run(first, 1, 0.85, 60); // three rungs buy
+  run(first, 1, 0.85, 60); // five rungs buy
   run(first, 0.85, 0.85, 20);
   const held = first.engine.treasury.tokens;
   assert.ok(held > 0);
@@ -404,7 +408,9 @@ test("a restart carries on from the saved books", () => {
 
   const before = first.engine.view();
   const after = second.engine.view();
-  assert.deepEqual(second.engine.treasury, first.engine.treasury, "same treasury");
+  // The totals are rebuilt from the lots: the same books, to within the last digit of a sum.
+  const books = (h: Harness) => Object.entries(h.engine.treasury).map(([name, value]) => [name, Number(value.toFixed(9))]);
+  assert.deepEqual(books(second), books(first), "same treasury");
   assert.equal(after.ready, true, "no second warm-up");
   assert.ok(Math.abs(after.refHigh - before.refHigh) < 1e-9, "same recent high");
   assert.deepEqual(after.tiers.map((t) => t.state), before.tiers.map((t) => t.state), "rungs that bought stay spent");

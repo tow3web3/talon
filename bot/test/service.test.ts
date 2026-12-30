@@ -186,7 +186,7 @@ test("fees someone else had paid out are credited to their token as fees", async
   await service.add(B);
   await pass(service, 20_000);
   world.payout(B, 0.04 * SOL, ["a-stranger"]);
-  await pass(service, 30_000);
+  await pass(service, 70_000);
 
   assert.equal(token(service, B).treasurySol, 0.04);
   assert.equal(token(service, B).feesClaimedSol, 0.04);
@@ -202,7 +202,7 @@ test("one token cannot be handed another's fees, or a stranger's SOL, by a trans
   // Token B's fees paid out in a transaction that lists token A, and a transfer dressed up the same way.
   world.payout(B, 0.2 * SOL, [A]);
   world.deposit(1 * SOL, [A]);
-  await pass(service, 30_000);
+  await pass(service, 70_000);
 
   assert.equal(token(service, A).treasurySol, 0);
   assert.equal(token(service, A).feesClaimedSol, 0);
@@ -230,17 +230,92 @@ test("fees paid out before a token connected are waiting for it when it does, an
   assert.match(logs.join("\n"), /connected, with 0\.0700 SOL of fees already paid out to the wallet/);
 });
 
-test("the home token is read at every poll and the others take turns", async () => {
+test("the home token is read at every poll, the tokens that can trade take turns, and one with nothing to trade takes fewer", async () => {
   const { service, chain, pass } = await setup({ home: A, maxTokens: 4 });
   for (const mint of [B, C, D]) await service.add(mint);
+  // B and C collect fees at their first reading and have SOL to trade from then on. D has none.
+  chain(B).waiting = 0.5 * SOL;
+  chain(C).waiting = 0.5 * SOL;
+  await pass(service, 120_000);
   for (const mint of [A, B, C, D]) chain(mint).reads = 0;
-  await pass(service, 60_000);
+  await pass(service, 120_000);
 
-  assert.ok(chain(A).reads >= 11 && chain(A).reads <= 13, `home token read ${chain(A).reads} times in a minute`);
-  for (const mint of [B, C, D]) assert.ok(chain(mint).reads >= 3 && chain(mint).reads <= 5, `another token read ${chain(mint).reads} times in a minute`);
+  const perMinute = (mint: string) => chain(mint).reads / 2;
+  assert.ok(perMinute(A) >= 11 && perMinute(A) <= 13, `home token read ${perMinute(A)} times a minute`);
+  for (const mint of [B, C]) assert.ok(perMinute(mint) >= 5 && perMinute(mint) <= 7, `a token that can trade read ${perMinute(mint)} times a minute`);
+  assert.ok(perMinute(D) >= 0.5 && perMinute(D) <= 1.5, `a token with nothing to trade read ${perMinute(D)} times a minute`);
   assert.equal(service.runtime(), service.runtime(A), "with no token named, the home token answers");
   assert.equal(service.runtime(D) !== service.runtime(A), true);
   assert.equal(service.runtime(mintOf("Z")), undefined);
+});
+
+test("a token with nothing to trade is read at once when fees reach it, and at the trading pace from then on", async () => {
+  const { service, world, chain, pass, token } = await setup({ maxTokens: 8 });
+  for (const mint of [A, B, C, D]) await service.add(mint);
+  await pass(service, 240_000);
+
+  // Four idle tokens share one reading every twenty seconds. A stranger has D's fees paid out.
+  world.payout(D, 0.3 * SOL, ["a-stranger"]);
+  await pass(service, 30_000);
+  assert.equal(token(service, D).treasurySol, 0.3, "found at the next reading of any token");
+  chain(D).reads = 0;
+  await pass(service, 60_000);
+  assert.ok(chain(D).reads >= 11, `read ${chain(D).reads} times in the minute after: it is the only one that can trade`);
+});
+
+test("the service keeps its cut of a connected token's fees, at the rate the token was taken on at", async () => {
+  const { service, books, world, chain, pass, token, boot } = await setup({ cutBps: 200 });
+  await service.add(A);
+  chain(A).waiting = 0.5 * SOL;
+  await pass(service, 20_000);
+
+  const arrived = 0.5 * SOL - FEE;
+  const cut = Math.floor((arrived * 200) / 10_000);
+  assert.equal(service.summary().cut, 2, "what a token connected now would pay, in percent");
+  assert.equal(token(service, A).cutPct, 2);
+  assert.equal(Math.round(token(service, A).cutSol * SOL), cut);
+  assert.equal(Math.round(token(service, A).treasurySol * SOL), arrived - cut, "the token trades what it keeps");
+  assert.equal(Math.round(token(service, A).feesClaimedSol * SOL), arrived - cut);
+  assert.equal(books!.balance(A), arrived - cut);
+  assert.equal(books!.house, 0.13 * SOL + cut, "the cut is the house's, never another token's");
+  assert.equal(books!.gap(world.lamports), 0);
+
+  // A payout someone else triggers pays the same cut.
+  world.payout(A, 0.1 * SOL, ["a-stranger"]);
+  await pass(service, 20_000);
+  assert.equal(books!.balance(A), arrived - cut + 0.098 * SOL);
+  assert.equal(books!.house, 0.13 * SOL + cut + 0.002 * SOL);
+  await service.stop();
+
+  // The operator raises the rate. A keeps the rate it was taken on at; a token connected now pays the new one.
+  const later = await boot({ cutBps: 500 });
+  assert.equal(later.service.summary().cut, 5);
+  await later.service.add(B);
+  assert.equal(token(later.service, A).cutPct, 2);
+  assert.equal(token(later.service, B).cutPct, 5);
+  world.payout(A, 0.1 * SOL, ["a-stranger"]);
+  world.payout(B, 0.1 * SOL, ["a-stranger"]);
+  await pass(later.service, 70_000);
+  assert.equal(later.books!.balance(A), arrived - cut + 0.098 * SOL + 0.098 * SOL);
+  assert.equal(later.books!.balance(B), 0.095 * SOL);
+  assert.equal(later.books!.gap(world.lamports), 0);
+});
+
+test("the operator's own token pays no cut, and fees that waited for a token pay the cut when it connects", async () => {
+  const { service, books, world, chain, pass, token } = await setup({ cutBps: 200, home: A });
+  chain(A).waiting = 0.5 * SOL;
+  world.payout(C, 0.07 * SOL, ["a-stranger"]);
+  await pass(service, 20_000);
+  assert.equal(token(service, A).cutPct, 0);
+  assert.equal(books!.balance(A), 0.5 * SOL - FEE, "all of the home token's fees are its own");
+
+  await service.add(C);
+  await pass(service, 20_000);
+  assert.equal(books!.balance(C), 0.0686 * SOL);
+  assert.equal(token(service, C).treasurySol, 0.0686);
+  assert.equal(token(service, C).cutSol, 0.0014);
+  assert.equal(books!.house, 0.13 * SOL + 0.0014 * SOL);
+  assert.equal(books!.gap(world.lamports), 0);
 });
 
 test("with no token of the operator's own, no board answers unless a token is named", async () => {

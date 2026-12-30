@@ -39,6 +39,10 @@ export interface ServiceSettings extends WalletSettings {
   turnSec: number;
   /** Seconds between strategist reviews of a token other than the home one. */
   reviewSec: number;
+  /** SOL a connected token must hold, treasury and position together, before the paid model reviews it. */
+  reviewMinSol: number;
+  /** The operator's cut of the creator fees of tokens taken on from now, in basis points. */
+  cutBps: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -59,6 +63,16 @@ function positive(env: Env, name: string, fallback: number): number {
   return value;
 }
 
+/** A ceiling in SOL. "none" means there is none: the engine's own rules then size every order. */
+function ceiling(env: Env, name: string, fallback: number): number {
+  return ["none", "off", "unlimited"].includes((env[name] ?? "").trim().toLowerCase()) ? Infinity : positive(env, name, fallback);
+}
+
+/** A ceiling as the start-up lines print it. */
+export function ceilingText(sol: number): string {
+  return Number.isFinite(sol) ? `${sol} SOL` : "no ceiling";
+}
+
 function readWalletSettings(env: Env, mode: string): WalletSettings {
   if (!env.RPC_URL) throw new Error(`MODE=${mode} needs RPC_URL, the address of a Solana mainnet RPC endpoint.`);
 
@@ -76,8 +90,8 @@ function readWalletSettings(env: Env, mode: string): WalletSettings {
     send,
     owner,
     signer,
-    maxOrderSol: positive(env, "MAX_ORDER_SOL", 0.5),
-    maxDailyBuySol: positive(env, "MAX_DAILY_BUY_SOL", 5),
+    maxOrderSol: ceiling(env, "MAX_ORDER_SOL", 0.5),
+    maxDailyBuySol: ceiling(env, "MAX_DAILY_BUY_SOL", 5),
     slippagePct: positive(env, "SLIPPAGE_PCT", 2),
     priorityMicroLamports: positive(env, "PRIORITY_MICROLAMPORTS", 100_000),
     minClaimSol: positive(env, "MIN_CLAIM_SOL", 0.02),
@@ -97,6 +111,8 @@ export function readLiveSettings(env: Env): LiveSettings {
 export function readServiceSettings(env: Env): ServiceSettings {
   const share = positive(env, "MIN_FEE_SHARE_PCT", 100);
   if (share > 100) throw new Error(`MIN_FEE_SHARE_PCT is a percentage, at most 100 (got "${env.MIN_FEE_SHARE_PCT}").`);
+  const cut = env.SERVICE_CUT_PCT === undefined || env.SERVICE_CUT_PCT === "" ? 0 : Number(env.SERVICE_CUT_PCT);
+  if (!Number.isFinite(cut) || cut < 0 || cut > 50) throw new Error(`SERVICE_CUT_PCT is the share of a connected token's creator fees you keep, a percentage from 0 to 50 (got "${env.SERVICE_CUT_PCT}").`);
   return {
     ...readWalletSettings(env, "service"),
     home: env.TOKEN_MINT ? address(env.TOKEN_MINT, "TOKEN_MINT") : null,
@@ -104,6 +120,8 @@ export function readServiceSettings(env: Env): ServiceSettings {
     minShareBps: Math.round(share * 100),
     turnSec: positive(env, "TURN_SEC", 5),
     reviewSec: positive(env, "SERVICE_REVIEW_SEC", 1800),
+    reviewMinSol: positive(env, "SERVICE_REVIEW_MIN_SOL", 0.05),
+    cutBps: Math.round(cut * 100),
   };
 }
 
@@ -142,6 +160,6 @@ export function describe(settings: LiveSettings, chain: PumpChain, first: Market
     `wallet        ${chain.wallet}`,
     `holds         ${first ? `${first.walletSol.toFixed(4)} SOL and ${Math.round(first.walletTokens).toLocaleString("en-US")} tokens` : "unknown"}`,
     `creator fees  ${fees}`,
-    `limits        ${settings.maxOrderSol} SOL per order, ${settings.maxDailyBuySol} SOL of buys per 24h, ${settings.slippagePct}% slippage`,
+    `limits        ${ceilingText(settings.maxOrderSol)} per order, ${ceilingText(settings.maxDailyBuySol)} of buys per 24h, ${settings.slippagePct}% slippage`,
   ];
 }

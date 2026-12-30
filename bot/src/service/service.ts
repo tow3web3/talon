@@ -44,6 +44,11 @@ export interface ServiceOptions {
   reservedNames?: string[];
   /** The wallet's share of a token's creator fees must be at least this, in basis points. */
   minShareBps: number;
+  /**
+   * The operator's cut of the creator fees of tokens taken on from now, in basis points.
+   * A token keeps the rate it was taken on at, and the operator's own token pays none.
+   */
+  cutBps?: number;
   /** A rehearsal may also follow tokens whose fees go elsewhere. Never when sending. */
   allowUnrouted?: boolean;
   /** How often the home token is read. */
@@ -90,6 +95,9 @@ export interface TokenSummary {
   unrealizedPnlSol: number;
   buys: number;
   sells: number;
+  /** The operator's cut of this token's creator fees, in percent, and what it has come to so far. */
+  cutPct: number;
+  cutSol: number;
   lastTradeAt: number | null;
   updatedAt: number;
 }
@@ -110,6 +118,9 @@ const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SAVE_EVERY_MS = 60_000;
 const RETRY_EVERY_MS = 5 * 60_000;
 const NAME_EVERY_MS = 3_600_000;
+/** A token with nothing to trade is read this often at most, and takes one turn for every few a trading token takes. */
+const IDLE_EVERY_MS = 60_000;
+const IDLE_TURNS = 4;
 /** How many tokens are really taken on for a stated limit: a quarter more, at least two. */
 export const room = (maxTokens: number) => maxTokens + Math.max(2, Math.ceil(maxTokens / 4));
 const UNREADABLE = "The bot could not read that token right now. Try again in a moment.";
@@ -141,7 +152,14 @@ export class Service {
         const sol = (movement.lamports / LAMPORTS_PER_SOL).toFixed(4);
         if (movement.mint) {
           // A payout the bot did not ask for: the creator's doing, pump.fun's, anyone's. The bot's own orders report themselves.
-          if (!movement.own && movement.lamports > 0) this.runs.get(movement.mint)?.runtime.creditFees(movement.lamports / LAMPORTS_PER_SOL);
+          if (!movement.own && movement.lamports > 0) {
+            const run = this.runs.get(movement.mint);
+            run?.runtime.creditFees(movement.lamports / LAMPORTS_PER_SOL);
+            // It may have something to trade now: it is read at the next turn, not at its idle pace.
+            if (run) run.nextAt = Math.min(run.nextAt, this.now());
+          }
+        } else if (movement.cutFrom) {
+          if (movement.lamports >= 0.0001 * LAMPORTS_PER_SOL) options.log(`${short(movement.cutFrom)}: ${sol} SOL of its creator fees kept as the service's cut`);
         } else if (movement.unexplained) {
           options.log(`wallet: ${sol} SOL arrived in a transaction where pump.fun reported paying out more than that (${movement.signature}). No token is credited on a guess: booked to the house. Look at it.`);
         } else if (movement.heldFor) {
@@ -158,7 +176,7 @@ export class Service {
     const { registry, books, home } = this.options;
     // The books must know every token's accounts before the first transaction is read.
     const early = new Map<string, number>();
-    for (const entry of registry.list()) early.set(entry.mint, books?.track(entry.mint, entry.accounts) ?? 0);
+    for (const entry of registry.list()) early.set(entry.mint, books?.track(entry.mint, entry.accounts, this.cutOf(entry)) ?? 0);
     if (home && !registry.get(home)) {
       const added = await this.add(home);
       if (!added.ok) this.options.log(`home token ${short(home)}: ${added.error}`);
@@ -216,10 +234,12 @@ export class Service {
         options.log(`${short(mint)}: could not be read to connect it: ${error instanceof Error ? error.message : String(error)}`);
         return { ok: false, status: 503, error: UNREADABLE };
       }
-      const entry: TokenEntry = { mint, addedAt: this.now(), accounts: opened.accounts };
+      // The rate in force now is the one its creator was shown: it is written down with the token.
+      const cutBps = mint === options.home ? 0 : Math.max(0, Math.floor(options.cutBps ?? 0));
+      const entry: TokenEntry = { mint, addedAt: this.now(), accounts: opened.accounts, ...(cutBps ? { cutBps } : {}) };
       registry.add(entry);
       // SOL already paid out to the wallet for this token, before it was known here, becomes the token's.
-      const early = books?.track(mint, opened.accounts) ?? 0;
+      const early = books?.track(mint, opened.accounts, cutBps) ?? 0;
       this.attach(entry, opened, early);
       options.log(`${short(mint)}: connected${early > 0 ? `, with ${(early / LAMPORTS_PER_SOL).toFixed(4)} SOL of fees already paid out to the wallet` : ""}`);
       return { ok: true, mint, already: false };
@@ -236,7 +256,12 @@ export class Service {
     return this.options.home ? this.runs.get(this.options.home)?.runtime : undefined;
   }
 
-  summary(): { wallet: string; mode: string; max: number; tokens: TokenSummary[] } {
+  /** The operator's cut of a listed token's creator fees, in basis points. The operator's own token pays none. */
+  private cutOf(entry: TokenEntry): number {
+    return entry.mint === this.options.home ? 0 : (entry.cutBps ?? 0);
+  }
+
+  summary(): { wallet: string; mode: string; max: number; cut: number; tokens: TokenSummary[] } {
     const { options } = this;
     const mode = options.send ? "live" : "paper";
     const tokens: TokenSummary[] = [];
@@ -247,7 +272,8 @@ export class Service {
       const home = entry.mint === options.home;
       // A connected token may not pass for the operator's own: a name or ticker it shares with it is not shown.
       const borrowed = !home && reserved.some((name) => same(name, entry.name) || same(name, entry.ticker));
-      const base = { mint: entry.mint, name: borrowed ? null : (entry.name ?? null), ticker: borrowed ? null : (entry.ticker ?? null), home, addedAt: entry.addedAt, mode };
+      const cut = { cutPct: this.cutOf(entry) / 100, cutSol: (options.books?.cutTaken(entry.mint) ?? 0) / LAMPORTS_PER_SOL };
+      const base = { mint: entry.mint, name: borrowed ? null : (entry.name ?? null), ticker: borrowed ? null : (entry.ticker ?? null), home, addedAt: entry.addedAt, mode, ...cut };
       if (!run) {
         tokens.push({ ...base, status: null, problem: this.waiting.get(entry.mint)?.problem ?? "starting", price: 0, drawdown: 0, ret24h: 0, treasurySol: 0, positionSol: 0, feesClaimedSol: 0, realizedPnlSol: 0, unrealizedPnlSol: 0, buys: 0, sells: 0, lastTradeAt: null, updatedAt: 0 });
         continue;
@@ -271,7 +297,8 @@ export class Service {
         updatedAt: snapshot.t,
       });
     }
-    return { wallet: options.wallet, mode, max: options.maxTokens, tokens };
+    // `cut` is the rate a token connected now would be taken on at, in percent.
+    return { wallet: options.wallet, mode, max: options.maxTokens, cut: Math.max(0, Math.floor(options.cutBps ?? 0)) / 100, tokens };
   }
 
   /** One turn: the token whose time has come is read and traded. Returns how long until the next one is due. */
@@ -289,6 +316,8 @@ export class Service {
       } catch (error) {
         this.options.log(`${short(due.entry.mint)}: chain unavailable: ${error instanceof Error ? error.message : String(error)}`);
       }
+      // Fees collected in this turn can have given it something to trade: its pace is set again.
+      due.nextAt = Math.min(due.nextAt, now + this.interval(due));
       if (due.dirty || this.now() - due.savedAt > SAVE_EVERY_MS) this.save(due);
     });
     const next = Math.min(...[...this.runs.values()].map((run) => run.nextAt), this.now() + 1000);
@@ -334,11 +363,24 @@ export class Service {
     );
   }
 
-  /** How often a token is read: the home token at the poll rate, the others in turn. */
+  /**
+   * How often a token is read: the home token at the poll rate, the others in turn. The
+   * turns go to the tokens that can trade. One with no SOL to spend and nothing to sell
+   * can do nothing until fees reach it, so those share one turn in a few among them.
+   */
   private interval(run: Run): number {
-    if (run.home) return this.options.pollMs;
-    const others = [...this.runs.values()].filter((other) => !other.home).length;
-    return Math.max(this.options.pollMs, others * this.options.gapMs);
+    const { pollMs, gapMs } = this.options;
+    if (run.home) return pollMs;
+    const others = [...this.runs.values()].filter((other) => !other.home);
+    const trading = others.filter((other) => this.trading(other)).length;
+    if (this.trading(run)) return Math.max(pollMs, trading * gapMs);
+    return Math.max(IDLE_EVERY_MS, (others.length - trading) * gapMs * IDLE_TURNS);
+  }
+
+  /** True when the token holds a position, or enough SOL of its own for the smallest order. */
+  private trading(run: Run): boolean {
+    const { treasury, params } = run.engine;
+    return treasury.tokens > 0 || treasury.sol >= params.reserveSol + params.minOrderSol;
   }
 
   private attach(entry: TokenEntry, opened: OpenedToken, earlyLamports: number): Run {

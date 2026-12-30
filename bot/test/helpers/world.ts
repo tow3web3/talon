@@ -1,5 +1,5 @@
 import { UnknownOutcomeError, type Attempt, type Chain, type FeeRoute, type MarketState, type Run } from "../../src/live/chain";
-import type { WalletHistory, WalletRecord } from "../../src/service/books";
+import type { Payout, WalletHistory, WalletRecord } from "../../src/service/books";
 
 export const WALLET = "BotWa11et";
 export const SOL = 1_000_000_000;
@@ -18,8 +18,8 @@ export class World implements WalletHistory {
   private n = 0;
 
   /** A transaction the wallet signed: an order of the bot's own. */
-  move(lamports: number, accounts: string[]): string {
-    return this.write(lamports, { signed: true, accounts, payouts: [] });
+  move(lamports: number, accounts: string[], payouts: Payout[] = []): string {
+    return this.write(lamports, { signed: true, accounts, payouts });
   }
   /** Someone else's transaction in which pump.fun pays the wallet a token's creator fees. It may name any account it likes. */
   payout(mint: string, lamports: number, naming: string[] = []): string {
@@ -91,11 +91,12 @@ export class TokenChain implements Chain {
   }
   async claim(run: Run): Promise<Attempt> {
     const waiting = this.waiting;
-    const attempt = await this.order("claim", run, { sol: waiting / SOL, tokens: 0 }, waiting - FEE, 0);
+    // pump.fun records what it paid out, in the bot's own collection as in anyone's.
+    const attempt = await this.order("claim", run, { sol: waiting / SOL, tokens: 0 }, waiting - FEE, 0, [{ mint: this.mint, lamports: waiting }]);
     if (run === "send" && attempt.change) this.waiting = 0;
     return attempt;
   }
-  private async order(what: string, run: Run, quote: { sol: number; tokens: number }, lamports: number, tokens: number): Promise<Attempt> {
+  private async order(what: string, run: Run, quote: { sol: number; tokens: number }, lamports: number, tokens: number, payouts: Payout[] = []): Promise<Attempt> {
     this.calls.push(`${what}:${run}`);
     if (run === "build") return { quote, change: null };
     if (run === "simulate") return { quote, change: { sol: lamports / SOL, tokens } };
@@ -110,9 +111,9 @@ export class TokenChain implements Chain {
       this.loseNext = null;
       if (!lands) throw new UnknownOutcomeError("sig-never-landed");
       this.tokens += tokens;
-      throw new UnknownOutcomeError(this.world.move(lamports, [this.mint]));
+      throw new UnknownOutcomeError(this.world.move(lamports, [this.mint], payouts));
     }
-    const signature = this.world.move(lamports, [this.mint]);
+    const signature = this.world.move(lamports, [this.mint], payouts);
     this.tokens += tokens;
     return { quote, change: { sol: lamports / SOL, tokens, signature } };
   }

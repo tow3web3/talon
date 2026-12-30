@@ -7,6 +7,12 @@ export interface TokenEntry {
   addedAt: number;
   /** The addresses only this token's transactions touch: how its SOL is told apart in the shared wallet. */
   accounts: string[];
+  /**
+   * The operator's cut of this token's creator fees, in basis points, as it stood when the
+   * token was taken on. It is the rate its creator was shown, so a later change of the
+   * setting never applies to it. Absent: none.
+   */
+  cutBps?: number;
   name?: string;
   ticker?: string;
 }

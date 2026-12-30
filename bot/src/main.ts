@@ -10,7 +10,7 @@ import { PaperVenue } from "./feeds/paper";
 import { dexVolumeFeed } from "./feeds/volume";
 import { ThriftyBrain } from "./brain/thrifty";
 import { caller, connect, hostOf } from "./live/rpc";
-import { describe, openChain, readLiveSettings, readServiceSettings } from "./live/setup";
+import { ceilingText, describe, openChain, readLiveSettings, readServiceSettings } from "./live/setup";
 import { StateStore } from "./live/store";
 import { LiveVenue } from "./live/venue";
 import { startServer } from "./server";
@@ -229,7 +229,8 @@ async function runService(): Promise<void> {
   log(`  wallet        ${wallet}`);
   log(`  home token    ${home ?? "none yet (set TOKEN_MINT once it exists)"}`);
   log(`  takes on      up to ${settings.maxTokens} tokens that route ${settings.minShareBps / 100}% of their creator fees to the wallet`);
-  log(`  limits        ${settings.maxOrderSol} SOL per order and ${settings.maxDailyBuySol} SOL of buys per 24h, for each token`);
+  log(`  limits        ${ceilingText(settings.maxOrderSol)} per order and ${ceilingText(settings.maxDailyBuySol)} of buys per 24h, for each token`);
+  log(`  keeps         ${settings.cutBps ? `${settings.cutBps / 100}% of the creator fees of each token connected from now on (never the home token's)` : "no cut of the connected tokens' fees"}`);
   log(`  reads through ${urls.map(hostOf).join(", then ")}`);
 
   // A rehearsal keeps its own list: a token followed for practice is never traded for real because of it.
@@ -248,7 +249,7 @@ async function runService(): Promise<void> {
   const hasCredentials = Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN);
   const choice = env.BRAIN ?? (hasCredentials ? "claude" : "rules");
   const model = env.TALON_MODEL ?? "claude-opus-5-6";
-  log(choice === "claude" ? `  strategist    Claude (${model}): the home token every ${number("BRAIN_INTERVAL_SEC", 300)} s, the others every ${settings.reviewSec} s once they hold something` : `  strategist    ${choice === "off" ? "none" : "built-in rulebook"}`);
+  log(choice === "claude" ? `  strategist    Claude (${model}): the home token every ${number("BRAIN_INTERVAL_SEC", 300)} s, the others every ${settings.reviewSec} s while they hold ${settings.reviewMinSol} SOL or more and are being traded` : `  strategist    ${choice === "off" ? "none" : "built-in rulebook"}`);
 
   const service = new Service({
     wallet,
@@ -261,6 +262,7 @@ async function runService(): Promise<void> {
     maxTokens: settings.maxTokens,
     reservedNames: (env.RESERVED_NAMES ?? "").split(",").map((name) => name.trim()).filter(Boolean),
     minShareBps: settings.minShareBps,
+    cutBps: settings.cutBps,
     allowUnrouted: env.REHEARSE_UNROUTED === "1",
     pollMs: settings.pollSec * 1000,
     gapMs: settings.turnSec * 1000,
@@ -273,7 +275,7 @@ async function runService(): Promise<void> {
       if (choice === "off") return { brain: undefined, intervalSec: settings.reviewSec };
       if (choice !== "claude") return { brain: new RuleBrain(), intervalSec: isHome ? number("BRAIN_INTERVAL_SEC", 300) : 300 };
       const claude = new ClaudeBrain({ model, onError: (message) => log(`${tag}: strategist: ${message}`) });
-      return isHome ? { brain: claude, intervalSec: number("BRAIN_INTERVAL_SEC", 300) } : { brain: new ThriftyBrain(claude, new RuleBrain()), intervalSec: settings.reviewSec };
+      return isHome ? { brain: claude, intervalSec: number("BRAIN_INTERVAL_SEC", 300) } : { brain: new ThriftyBrain(claude, new RuleBrain(), settings.reviewMinSol), intervalSec: settings.reviewSec };
     },
     volume: dexVolumeFeed,
     halted: (mint) => existsSync(settings.stopFile) || existsSync(`${settings.stopFile}.${mint}`),

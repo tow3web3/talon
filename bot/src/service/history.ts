@@ -163,18 +163,19 @@ export class ChainHistory implements WalletHistory {
     const signed = index >= 0 && index < signers;
     const after = index < 0 ? null : meta.postBalances[index]!;
 
-    // Whose SOL it is only has to be read from the transaction when someone else sent it.
+    // Someone else's transaction: whose SOL it is has to be read from what pump.fun recorded in it.
+    // The bot's own is its token's either way; what it recorded says how much of it was creator fees.
     let payouts: Payout[] = [];
-    if (!signed && lamports > 0 && !meta.err) {
+    if (lamports > 0 && !meta.err) {
+      if (Array.isArray(meta.innerInstructions)) payouts = this.payouts(signature, accounts, meta.innerInstructions, signed);
       // A node that did not keep what ran inside the transaction cannot say whether it was a payout: wait for one that can.
-      if (!Array.isArray(meta.innerInstructions)) return null;
-      payouts = this.payouts(signature, accounts, meta.innerInstructions);
+      else if (!signed) return null;
     }
     return { record: { signature, lamports, signed, accounts, payouts }, after };
   }
 
   /** The creator-fee payouts pump.fun's program recorded in this transaction, for the part due to the wallet. */
-  private payouts(signature: string, accounts: string[], groups: { instructions?: InnerInstruction[] }[]): Payout[] {
+  private payouts(signature: string, accounts: string[], groups: { instructions?: InnerInstruction[] }[], own = false): Payout[] {
     const found: Payout[] = [];
     for (const group of groups) {
       for (const instruction of group.instructions ?? []) {
@@ -190,7 +191,11 @@ export class ChainHistory implements WalletHistory {
         if (!reading) continue;
         if ("unreadable" in reading) {
           // One payout in an unknown layout makes the whole transaction's split unknown: its SOL goes to no token.
-          this.log(`a pump.fun fee payout in ${signature} is written in a layout this version does not know. What it paid the wallet is booked to no token: update the bot.`);
+          this.log(
+            own
+              ? `a pump.fun fee payout in ${signature}, the bot's own collection, is written in a layout this version does not know. Its token keeps all of it: update the bot.`
+              : `a pump.fun fee payout in ${signature} is written in a layout this version does not know. What it paid the wallet is booked to no token: update the bot.`,
+          );
           return [];
         }
         if (reading.payout.lamports > 0) found.push(reading.payout);

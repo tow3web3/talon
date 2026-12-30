@@ -1,5 +1,5 @@
 import * as fmt from "./format.js";
-import { $, apiBase, connectedCount, el, externalLink, initSite, readHub, renderList, setText, tokens } from "./site.js";
+import { $, apiBase, connectedCount, el, externalLink, initSite, percentText, readHub, renderList, setText, tokens } from "./site.js";
 
 const REFRESH_MS = 15_000;
 const MODE_TAG = { sim: "simulated", paper: "practice run" };
@@ -35,6 +35,8 @@ function fromHub(entry, hub) {
         sol: entry.treasurySol,
         tokenValueSol: entry.positionSol,
         feesClaimedSol: entry.feesClaimedSol,
+        cutSol: entry.cutSol ?? 0,
+        cutPct: entry.cutPct ?? 0,
         buys: entry.buys,
         sells: entry.sells,
         realizedPnlSol: entry.realizedPnlSol,
@@ -78,10 +80,13 @@ function row({ token, state, problem }) {
   const wallet = cell("");
   wallet.append(fmt.sol(treasury.sol + treasury.tokenValueSol));
   if (token.wallet) wallet.append(el("br"), externalLink(`https://solscan.io/account/${token.wallet}`, "wallet"));
+  // What reached the token, and under it what the service kept on the way, at the rate the token connected at.
+  const fees = cell(fmt.sol(treasury.feesClaimedSol));
+  if (treasury.cutPct > 0) fees.append(el("span", "token-sub", `talon kept ${fmt.sol(treasury.cutSol, 4)} (${percentText(treasury.cutPct)})`));
   tr.append(
     status,
     cell(fmt.percent(state.drawdown)),
-    cell(fmt.sol(treasury.feesClaimedSol)),
+    fees,
     cell(treasury.buys.toLocaleString("en-US")),
     cell(treasury.sells.toLocaleString("en-US")),
     wallet,
@@ -113,7 +118,7 @@ async function refresh() {
   renderList(
     $("tokens"),
     rows,
-    rows.map((r) => `${r.token.mint}:${r.token.name ?? ""}:${r.state ? `${r.state.status}${r.state.t}` : "off"}`).join("|"),
+    rows.map((r) => `${r.token.mint}:${r.token.name ?? ""}:${r.state ? `${r.state.status}${r.state.t}${r.state.treasury.cutSol ?? ""}` : "off"}`).join("|"),
     row,
     null,
   );

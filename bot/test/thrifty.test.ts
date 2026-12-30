@@ -17,7 +17,7 @@ function counting(source: "claude" | "rules"): Brain & { asked: number } {
   };
 }
 
-const holding = (sol: number, valueSol: number) => ({ treasury: { sol }, position: { valueSol } }) as unknown as BrainContext;
+const holding = (sol: number, valueSol: number, volume1hSol = 3) => ({ treasury: { sol }, position: { valueSol }, market: { volume1hSol } }) as unknown as BrainContext;
 
 test("a token with nothing to manage is reviewed by the rulebook, not the paid model", async () => {
   const paid = counting("claude");
@@ -33,6 +33,17 @@ test("a token with nothing to manage is reviewed by the rulebook, not the paid m
   await brain.review(holding(0, 0.4));
   await brain.review(holding(0.02, 0.03));
   assert.deepEqual([paid.asked, free.asked], [3, 2], "SOL waiting or a position held: the model is asked");
+});
+
+test("a token nobody traded in the last hour is reviewed by the rulebook, whatever it holds", async () => {
+  const paid = counting("claude");
+  const free = counting("rules");
+  const brain = new ThriftyBrain(paid, free, 0.05);
+
+  await brain.review(holding(2, 5, 0));
+  assert.deepEqual([paid.asked, free.asked], [0, 1], "no trading: nothing new for the model to read");
+  await brain.review(holding(2, 5, 0.4));
+  assert.deepEqual([paid.asked, free.asked], [1, 1], "trading resumed: the model is asked again");
 });
 
 test("a token's name is taken only from its own listing, and never needed", async () => {

@@ -45,6 +45,14 @@ books are built from the wallet's own transaction history, one transaction at a 
   on a buy. A token's treasury grows from its fees and its own sales only: there is no
   supported way to hand it SOL from outside. Keep some SOL in the house (0.05 is plenty):
   it pays the network fee of a token's first fee collection.
+- **Your cut**, if you take one (`SERVICE_CUT_PCT`, none by default): that share of a
+  connected token's creator fees goes to the house as they arrive, and the rest to the
+  token. It is taken on what pump.fun's program recorded as that token's fees in the
+  transaction, whether the bot collected them or somebody else triggered the payout, and
+  on fees that waited for the token before it connected. It is never taken on a sale or on
+  anything else. Each token keeps the rate in force when it was connected: changing the
+  setting applies to tokens connected afterwards. The home token pays none. The list of
+  tokens shows each one's rate and what was kept from it so far.
 - Anyone can trigger a pump.fun fee payout. A payout the bot did not ask for is found at
   the next reading and credited to its token as fees. A payout for a token that is not
   connected is kept aside under that token's address and handed over when it connects.
@@ -135,8 +143,9 @@ RPC_URL=...                      # a dedicated endpoint
 RPC_BACKUP_URL=https://solana-rpc.publicnode.com
 KEYPAIR_PATH=keys/talon.json
 TOKEN_MINT=...                   # your own token, once it exists. Optional.
-MAX_ORDER_SOL=0.5                # per order, for each token
-MAX_DAILY_BUY_SOL=5              # per 24 hours, for each token
+MAX_ORDER_SOL=0.5                # per order, for each token ("none" switches the ceiling off)
+MAX_DAILY_BUY_SOL=5              # per 24 hours, for each token ("none" likewise)
+SERVICE_CUT_PCT=0                # your share of each connected token's creator fees, in percent
 ```
 
 ```sh
@@ -157,8 +166,10 @@ connected later through the API by people you have never spoken to.
 | `TOKEN_MINT` | none | The home token: read every `POLL_SEC`, reviewed every `BRAIN_INTERVAL_SEC`, and the board shown when no token is named. |
 | `MAX_TOKENS` | 20 | How many tokens the bot takes on, your own not counted. |
 | `MIN_FEE_SHARE_PCT` | 100 | The share of a token's creator fees that must reach the wallet. |
-| `TURN_SEC` | 5 | The other tokens take turns: one is read every this many seconds. |
+| `SERVICE_CUT_PCT` | 0 | Your share of a connected token's creator fees, from 0 to 50. Fixed for each token when it connects. See [Whose SOL is whose](#whose-sol-is-whose). |
+| `TURN_SEC` | 5 | The other tokens take turns: one of those that can trade is read every this many seconds. |
 | `SERVICE_REVIEW_SEC` | 1800 | How often Claude reviews a connected token. |
+| `SERVICE_REVIEW_MIN_SOL` | 0.05 | What a connected token must hold, SOL and position together, before Claude reviews it. Under that, and while nobody trades it, the free rulebook answers. |
 | `RESERVED_NAMES` | none | Names and tickers, separated by commas, that only your own token may show in the list. Set your token's name and ticker here: they are also reserved by themselves, but only once DexScreener lists your token. |
 | `SETTLE_BOOKS` | off | Set to `1` for one start to book an unexplained difference between the wallet and the books to the house. See above. |
 
@@ -166,7 +177,7 @@ connected later through the API by people you have never spoken to.
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/tokens` | `{ wallet, mode, max, tokens: [...] }`, one entry per token with its status, treasury and counts. |
+| `GET /api/tokens` | `{ wallet, mode, max, cut, tokens: [...] }`. `cut` is the percentage a token connected now would pay. One entry per token with its status, treasury and counts, its own rate (`cutPct`) and what was kept from it so far (`cutSol`). |
 | `POST /api/tokens` with `{"mint": "<address>"}` | Connects the token, or says why not. Limited to 6 requests per caller and 300 in all per hour; a request that is not a token address is turned away without counting. A creator who is turned away by the limit loses nothing: fees paid meanwhile wait for the token. |
 | `GET /api/state?mint=<address>` | That token's full board. Without `mint`: the home token, and a 404 while there is none, so another creator's token never shows as yours. |
 | `GET /api/stream?mint=<address>` | That token's live events. At most 20 connections per caller and 2,000 in all; past that the board reads the state every few seconds instead. |
@@ -192,12 +203,19 @@ page refuses to route to that wallet.
 ## What it costs to run
 
 - **RPC requests.** The home token is read every 5 seconds, about 520,000 requests a month.
-  All the other tokens together add one reading every `TURN_SEC`, the same again, however
-  many there are: with ten tokens each is read every 50 seconds. Add a few requests per
-  order, and a read of the wallet's history each time its balance moves.
+  The other tokens that can trade (a position, or enough SOL of their own for one order)
+  share one reading every `TURN_SEC`, the same again however many there are: with ten such
+  tokens each is read every 50 seconds. A lower `TURN_SEC` makes the bot quicker on each
+  and costs requests in proportion. Tokens with nothing to trade are read once a minute,
+  less often when there are many (at most one such reading every four turns), and at once
+  when fees reach them. Add a few requests per order, and a read of the wallet's history
+  each time its balance moves.
 - **Claude.** About $0.04 a review. The home token at one review every five minutes is about
-  $11 a day. A connected token at one every thirty minutes is about $2 a day, and only once
-  it holds 0.05 SOL or a position: before that the free rulebook answers.
+  $11 a day. A connected token at one every thirty minutes is about $2 a day, and only
+  while it holds `SERVICE_REVIEW_MIN_SOL` or more and was traded in the last hour:
+  otherwise the free rulebook answers. A 2% cut pays for that once a token brings in about
+  $100 of creator fees a day. Raise the threshold if the smaller tokens cost you more than
+  they bring.
 - **Network fees** of a token's trades are paid from that token's balance.
 
 ## Day to day
@@ -234,7 +252,13 @@ page refuses to route to that wallet.
 - Whatever your site says about the service (who can withdraw, what it costs, how often the
   strategist reviews a token) has to be true of the bot you run.
 - The limits `MAX_ORDER_SOL` and `MAX_DAILY_BUY_SOL` apply to each token separately. Twenty
-  tokens can spend twenty times the daily limit between them, each from its own fees.
+  tokens can spend twenty times the daily limit between them, each from its own fees. Set
+  to `none`, a limit is off: what is left is the engine's own sizing (slices of 1.5% price
+  impact, 90% of a token's treasury in 24 hours at most) and the rule that a token spends
+  only its own balance. A bug in the strategy then has no second ceiling under it.
+- A cut makes it a paid service. Say the rate on your site before anyone signs (the page
+  reads it from the bot), and take the legal advice above before you charge for holding and
+  trading other people's money.
 - Anyone who meets the rule can connect a token, and its place is kept for good, whether
   it ever earns a fee or not. Somebody can fill the places with tokens that will never
   trade: the cost to them is a token and a routing transaction each, the cost to you is

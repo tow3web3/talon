@@ -162,6 +162,10 @@
                       <dt>Network cost</dt>
                       <dd id="plan-cost"></dd>
                     </div>
+                    <div id="plan-cut-row" hidden>
+                      <dt>talon's share of the fees</dt>
+                      <dd id="plan-cut"></dd>
+                    </div>
                   </dl>
                   <p class="warn" id="plan-warning" hidden></p>
                   <label class="confirm" for="confirm">
@@ -237,15 +241,22 @@
             </div>
             <ul class="list">
               <li>
-                <strong>Fees from your token buy your token.</strong> They are never spent on another one. The bot
-                keeps a separate account for each token, built from the wallet's own transaction history, and
-                refuses any buy larger than that token's share.
+                <strong>Fees from your token buy your token.</strong>
+                <span data-cut-clause>After talon's share, stated under "What it costs", they</span>
+                <span data-cut-clause="none" hidden>They</span>
+                are never spent on another one. The bot keeps a separate account for each token, built from the
+                wallet's own transaction history, and refuses any buy larger than that token's share.
               </li>
-              <li><strong>It buys dips, not tops.</strong> Seven levels under the 4-hour high, bigger buys on deeper dips.</li>
+              <li>
+                <strong>It buys dips, not tops.</strong> Seven levels under the 4-hour high, the first one 2% down,
+                bigger buys on deeper dips. An order's size follows your token's own fees and the depth of its
+                market, in slices that each move the price by 1.5% at most.
+              </li>
               <li>
                 <strong>An AI tunes it.</strong> Claude reads about 600 live figures and adjusts the bot, inside
-                fixed limits: every 5 minutes on talon's own token, every 30 minutes on a connected token once it
-                has fees to work with. Between reviews the bot's fixed rules watch the price every few seconds.
+                fixed limits: every 5 minutes on talon's own token, every 30 minutes on a connected token while it
+                holds at least 0.05 SOL and is being traded. Below that a built-in rulebook does the tuning.
+                Between reviews the bot's fixed rules decide every order.
               </li>
               <li><strong>It sells only at a profit,</strong> a little at a time, and that SOL goes back into buying your token.</li>
               <li><strong>No fake volume.</strong> The bot trades on a signal, never to pad the numbers.</li>
@@ -280,8 +291,12 @@
                 fees would keep going to talon's wallet with no bot spending them.
               </li>
               <li>
-                <strong>What it costs.</strong> talon takes no cut. Your token's fees pay the network fees of
-                its own trades, and nothing else.
+                <strong>What it costs.</strong>
+                <span data-cut-text>
+                  talon keeps 2% of your token's creator fees as they reach the wallet. The other 98% is your
+                  token's: it pays for its buys and for the network fees of its own trades. The rate a token
+                  connects at stays its rate, and a later change applies only to tokens connected after it.
+                </span>
               </li>
               <li>
                 <strong>There is no live track record yet.</strong> The bot's orders have been tested with real

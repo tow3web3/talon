@@ -120,7 +120,7 @@ A structured output checked against a schema:
   depthScale: number,         // 0.6 to 2.5
   sizeScale: number,          // 0.25 to 1.5
   minProfit: number,          // 0.05 to 0.75
-  sellParticipation: number,  // 0.02 to 0.25
+  sellParticipation: number,  // 0.02 to 0.3
   pauseBuys: boolean,
   pauseSells: boolean,
   confidence: number,         // 0 to 1
@@ -144,7 +144,7 @@ is ignored and the dial keeps its current setting.
 | Condition | Effect |
 | --- | --- |
 | Sell-off: down 18% or more in an hour, or 45% under the 24-hour high | `depthScale` at least 1, `sizeScale` at most 1 |
-| Thin trading: an hour's volume under 0.2% of the SOL in the pool | `sizeScale` at most 1, `sellParticipation` at most 0.1 |
+| Thin trading: an hour's volume under 0.2% of the SOL in the pool | `sizeScale` at most 1, `sellParticipation` at most its default, 0.15 |
 
 An override applies at once, even to dials already past the limit, and is written to the
 public log (at most once every 30 minutes).
@@ -155,7 +155,7 @@ public log (at most once every 30 minutes).
 | --- | --- | ---: |
 | `depthScale` | down (shallower dips get bought) | 0.2 |
 | `sizeScale` | up (bigger buys) | 0.2 |
-| `minProfit` | down (sells start sooner) | 0.03 |
+| `minProfit` | down (sells start sooner) | 0.01 |
 | `sellParticipation` | up (sells go faster) | 0.03 |
 
 With confidence under 0.5 the step is halved. A move toward caution is never limited. So
@@ -180,12 +180,12 @@ website's demo and whenever no credentials are set. First match wins:
 
 | Regime | When | depth | size | min profit | participation |
 | --- | --- | ---: | ---: | ---: | ---: |
-| capitulation | down 18% in an hour, or 45% under the 24-hour high | 1.5 | 0.6 | 12% | 10% |
-| illiquid | an hour's volume under 0.2% of the pool's SOL | 1.2 | 0.5 | 12% | 5% |
-| uptrend | up 12% over four hours with the trend positive | 0.85 | 1 | 12% | 14% |
-| distribution | holdings 25% above cost, net selling this hour, within 8% of the high | 1.25 | 0.8 | 10% | 12% |
-| accumulation | 12% or more under the 24-hour high, and the last hour no worse than -5% | 0.9 | 1.15 | 15% | 8% |
-| ranging | anything else | 1 | 1 | 12% | 10% |
+| capitulation | down 18% in an hour, or 45% under the 24-hour high | 1.5 | 0.6 | 8% | 15% |
+| illiquid | an hour's volume under 0.2% of the pool's SOL | 1.2 | 0.5 | 8% | 8% |
+| uptrend | up 12% over four hours with the trend positive | 0.85 | 1 | 8% | 21% |
+| distribution | holdings 25% above cost, net selling this hour, within 8% of the high | 1.25 | 0.8 | 7% | 18% |
+| accumulation | 12% or more under the 24-hour high, and the last hour no worse than -5% | 0.9 | 1.15 | 10% | 12% |
+| ranging | anything else | 1 | 1 | 8% | 15% |
 
 A new reading has to show up twice in a row before the dials move, so a market sitting on
 a threshold does not flip them back and forth. Capitulation is the exception: it applies

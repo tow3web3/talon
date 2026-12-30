@@ -128,12 +128,12 @@ test("a move toward caution applies in full, at once", () => {
 });
 
 test("a move toward more risk advances one step per review", () => {
-  const asked = { depthScale: 0.6, sizeScale: 1.5, minProfit: 0.05, sellParticipation: 0.25 };
+  const asked = { depthScale: 0.6, sizeScale: 1.5, minProfit: TUNABLE_BOUNDS.minProfit[0], sellParticipation: TUNABLE_BOUNDS.sellParticipation[1] };
   const first = govern(neutral, asked, calm);
   near(first.dials.depthScale, 1 - MAX_STEP.depthScale);
   near(first.dials.sizeScale, 1 + MAX_STEP.sizeScale);
-  near(first.dials.minProfit, 0.12 - MAX_STEP.minProfit);
-  near(first.dials.sellParticipation, 0.1 + MAX_STEP.sellParticipation);
+  near(first.dials.minProfit, neutral.minProfit - MAX_STEP.minProfit);
+  near(first.dials.sellParticipation, neutral.sellParticipation + MAX_STEP.sellParticipation);
   assert.deepEqual(first.held, ["depthScale", "sizeScale", "minProfit", "sellParticipation"]);
 
   // Asked again and again, the dials get there, and never past the hard bounds.
@@ -168,9 +168,9 @@ test("in a sell-off, buys are never shallower or larger than the default, whatev
 });
 
 test("in thin trading, buys are not enlarged and sells are not sped up", () => {
-  const result = govern(neutral, { sizeScale: 1.2, sellParticipation: 0.13, depthScale: 0.9 }, { ...calm, volume1hSol: 0.1 });
+  const result = govern(neutral, { sizeScale: 1.2, sellParticipation: neutral.sellParticipation + 0.02, depthScale: 0.9 }, { ...calm, volume1hSol: 0.1 });
   assert.equal(result.dials.sizeScale, 1);
-  assert.equal(result.dials.sellParticipation, 0.1);
+  assert.equal(result.dials.sellParticipation, neutral.sellParticipation);
   near(result.dials.depthScale, 0.9);
   assert.equal(result.stress, "thin trading");
 });
@@ -356,7 +356,7 @@ test("every review is handed computed readings and the strategist's graded recor
   await run(runtime, 6 * 60);
 
   const last = contexts[contexts.length - 1]!;
-  assert.ok(last.features.historyHours > 5.9);
+  assert.ok(last.features.historyHours > 5.8, "the last review, at most ten minutes before the end, saw the whole run");
   assert.ok(last.features.swings.length > 0);
   assert.equal(last.features.dips.reachedRung.length, engine.params.tiers.length);
   const graded = last.history.filter((decision) => decision.outcome);

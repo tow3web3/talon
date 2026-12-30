@@ -7,11 +7,11 @@ const pct = (x: number) => `${Math.abs(x * 100).toFixed(1)}%`;
 type Dials = Pick<BrainDecision, "depthScale" | "sizeScale" | "minProfit" | "sellParticipation">;
 
 const SETTINGS: Record<Regime, Dials> = {
-  capitulation: { depthScale: 1.5, sizeScale: 0.6, minProfit: 0.12, sellParticipation: 0.1 },
-  illiquid: { depthScale: 1.2, sizeScale: 0.5, minProfit: 0.12, sellParticipation: 0.05 },
-  uptrend: { depthScale: 0.85, sizeScale: 1, minProfit: 0.12, sellParticipation: 0.14 },
-  distribution: { depthScale: 1.25, sizeScale: 0.8, minProfit: 0.1, sellParticipation: 0.12 },
-  accumulation: { depthScale: 0.9, sizeScale: 1.15, minProfit: 0.15, sellParticipation: 0.08 },
+  capitulation: { depthScale: 1.5, sizeScale: 0.6, minProfit: 0.08, sellParticipation: 0.15 },
+  illiquid: { depthScale: 1.2, sizeScale: 0.5, minProfit: 0.08, sellParticipation: 0.08 },
+  uptrend: { depthScale: 0.85, sizeScale: 1, minProfit: 0.08, sellParticipation: 0.21 },
+  distribution: { depthScale: 1.25, sizeScale: 0.8, minProfit: 0.07, sellParticipation: 0.18 },
+  accumulation: { depthScale: 0.9, sizeScale: 1.15, minProfit: 0.1, sellParticipation: 0.12 },
   ranging: {
     depthScale: DEFAULT_TUNABLES.depthScale,
     sizeScale: DEFAULT_TUNABLES.sizeScale,

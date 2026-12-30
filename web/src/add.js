@@ -1,5 +1,5 @@
 import * as fmt from "./format.js";
-import { $, ADDRESS, apiBase, config, connectedCount, contact, el, initSite, service, serviceOpen, setText } from "./site.js";
+import { $, ADDRESS, apiBase, config, connectedCount, contact, cutOf, el, initSite, percentText, service, serviceOpen, setText, showCut } from "./site.js";
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const CREATOR_FEE = 0.005;
@@ -25,6 +25,8 @@ async function readService(fresh = false) {
   hosted = { ...(await service(fresh)), known: true };
   setText("service-cap", hosted.label);
   setText("service-count", String(connectedCount(hosted.hub)));
+  // What the page says talon keeps is what the bot reports. With no answer from the bot, nothing is restated.
+  if (hosted.hub) showCut(hosted.hub);
 }
 
 function contactHref() {
@@ -343,6 +345,19 @@ function updateSign() {
 }
 confirmBox.addEventListener("change", updateSign);
 
+/** talon's share of the fees of a token routed to `to` now, in percent: none for talon's own token, or for anyone else's wallet. */
+function shareFor(to) {
+  return config.wallet && to === config.wallet && state.mint !== config.contract ? cutOf(hosted.hub) : 0;
+}
+
+/** The share the plan on screen states: what the creator has read when they sign. */
+let shownShare = 0;
+function showShare(to) {
+  shownShare = shareFor(to);
+  $("plan-cut-row").hidden = !shownShare;
+  setText("plan-cut", shownShare ? `${percentText(shownShare)} of your token's creator fees, as they arrive` : "");
+}
+
 let ticket = 0;
 /** Works out again what routing would do, from the token, the two wallets and the network. Signs nothing. */
 async function refresh() {
@@ -382,6 +397,7 @@ async function refresh() {
 
   $("plan-steps").replaceChildren(...review.steps.map((step) => el("li", "", step)));
   setText("plan-cost", `about ${review.costSol.toFixed(4)} SOL`);
+  showShare(to);
   const warning = $("plan-warning");
   warning.hidden = !review.warning;
   warning.textContent = review.warning ?? "";
@@ -408,6 +424,20 @@ signButton.addEventListener("click", async () => {
   if (signButton.disabled) return;
   const to = destination().to;
   if (!to) return;
+  // Routing to talon's wallet cannot be undone: ask the bot once more, so nothing is signed on terms that have changed.
+  if (config.wallet && to === config.wallet && state.mint !== config.contract) {
+    signButton.disabled = true;
+    await readService(true);
+    if (!destination().to) return refresh();
+    if (shareFor(to) !== shownShare) {
+      showShare(to);
+      confirmBox.checked = false;
+      updateSign();
+      return sayRoute(`talon's share of the fees has changed since this page was opened: ${shownShare ? percentText(shownShare) : "none"} now. Read "What you will sign" again before you sign.`, true);
+    }
+    updateSign();
+    if (signButton.disabled) return;
+  }
   lock(true);
   let outcome;
   try {
@@ -529,7 +559,9 @@ async function connectToken(tries = 1) {
   if (state.mint !== mint) return;
   showConnect();
   if (!answer.ok) return sayConnect(answer.error, true);
-  sayConnect("Connected. The bot reads your token's market from now on. It watches for about 15 minutes before its first order, and it can only spend fees your token has earned.");
+  const kept = hosted.hub?.tokens.find((token) => token.mint === mint)?.cutPct;
+  const share = kept > 0 ? ` talon keeps ${percentText(kept)} of its creator fees.` : "";
+  sayConnect(`Connected. The bot reads your token's market from now on. It watches for about 15 minutes before its first order, and it can only spend fees your token has earned.${share}`);
   connectMessage.dataset.done = "true";
 }
 

@@ -1,6 +1,6 @@
 import { createChart } from "./chart.js";
 import * as fmt from "./format.js";
-import { $, ADDRESS, config, connectedCount, copyOnClick, el, externalLink, initSite, readHub, renderList, service, setText, ticker } from "./site.js";
+import { $, ADDRESS, config, connectedCount, copyOnClick, cutOf, el, externalLink, initSite, percentText, readHub, renderList, service, setText, ticker } from "./site.js";
 import { connect } from "./source.js";
 
 /* ---------- words ---------- */
@@ -94,6 +94,8 @@ if (viewed) {
 service().then(({ label, hub }) => {
   setText("service-cap", label);
   setText("service-count", String(connectedCount(hub)));
+  // The bot states its own cut. With no answer from it, the page restates nothing.
+  if (hub) setText("service-cut", cutOf(hub) ? `${percentText(cutOf(hub))} of the fees` : "no cut");
 });
 
 /* ---------- the board ---------- */

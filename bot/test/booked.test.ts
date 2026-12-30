@@ -7,7 +7,7 @@ import { BookedChain } from "../src/service/booked";
 import { WalletBooks, type Movement } from "../src/service/books";
 import { FEE, SOL, TokenChain, WALLET, World } from "./helpers/world";
 
-async function setup() {
+async function setup(cutBps = 0) {
   const world = new World();
   world.deposit(0, ["before-the-books"]);
   const books = await WalletBooks.open({ path: join(mkdtempSync(join(tmpdir(), "talon-booked-")), "books.json"), wallet: WALLET, history: world });
@@ -17,7 +17,7 @@ async function setup() {
   const sleeps: number[] = [];
   const token = (mint: string) => {
     const inner = new TokenChain(world, mint);
-    books.track(mint, [mint]);
+    books.track(mint, [mint], cutBps);
     const booked = new BookedChain(
       inner,
       mint,
@@ -57,6 +57,29 @@ test("fees collected for one token are that token's alone, to the lamport", asyn
   assert.equal((await b.booked.observe())!.walletSol, 0);
   assert.equal(books.house, 0.13 * SOL);
   assert.equal(books.gap(world.lamports), 0);
+});
+
+test("a fee collection is reported to its token less the operator's cut, which goes to the house", async () => {
+  const { token, books, world } = await setup(200);
+  const a = token("AAA");
+  a.inner.waiting = 0.5 * SOL;
+  await a.booked.observe();
+  const collected = await a.booked.claim("send");
+
+  const arrived = 0.5 * SOL - FEE;
+  const cut = Math.floor((arrived * 200) / 10_000);
+  assert.equal(Math.round(collected.change!.sol * SOL), arrived - cut, "the token is told what it keeps");
+  assert.equal(Math.round((await a.booked.observe())!.walletSol * SOL), arrived - cut);
+  assert.equal(books.house, 0.13 * SOL + cut);
+  assert.equal(books.cutTaken("AAA"), cut);
+  assert.equal(books.gap(world.lamports), 0);
+
+  // A sale is not fees: all of its proceeds are the token's.
+  await a.booked.buy(0.1, "send");
+  const before = books.balance("AAA");
+  const sold = await a.booked.sell(100, "send");
+  assert.equal(books.balance("AAA") - before, Math.round(sold.change!.sol * SOL));
+  assert.equal(books.cutTaken("AAA"), cut);
 });
 
 test("a buy larger than the token's own SOL never reaches the chain, however full the wallet is", async () => {

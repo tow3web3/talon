@@ -1,9 +1,10 @@
 import type { Brain, BrainContext, BrainDecision } from "../core/brain";
 
 /**
- * Keeps the paid strategist for tokens that have something to manage. A token with an
- * empty treasury and no position cannot place an order whatever it is told, so it runs
- * on the free rulebook until its first fees arrive.
+ * Keeps the paid strategist for tokens that have something to decide. A token with an
+ * empty treasury and no position cannot place an order whatever it is told, and one that
+ * nobody traded in the last hour has no new market to read: both run on the free rulebook
+ * until fees arrive or trading resumes.
  */
 export class ThriftyBrain implements Brain {
   readonly blocking = false;
@@ -17,6 +18,7 @@ export class ThriftyBrain implements Brain {
 
   review(context: BrainContext): Promise<BrainDecision | null> {
     const managed = context.treasury.sol + context.position.valueSol;
-    return (managed >= this.worthSol ? this.paid : this.free).review(context);
+    const traded = context.market.volume1hSol > 0;
+    return (managed >= this.worthSol && traded ? this.paid : this.free).review(context);
   }
 }
