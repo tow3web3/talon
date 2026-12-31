@@ -402,14 +402,15 @@ fails unless the split now reads 100% to the receiving wallet, locked. It costs 
 wallet about 0.003 SOL. pump.fun accepts this once per token: it cannot be undone.
 
 Until a token is routed, the creator fees of its trades are paid to the wallet that created
-it, and a new token's first minutes are often its busiest. `--watch` closes that gap: given
-no address, the command waits for the signing wallet to create a pump.fun token, on
-pump.fun's site or anywhere else, and routes it within seconds. With `--send` it asks
-nothing more once armed: start it, then create the token. Without `--send` it reads the
-token it finds, simulates the routing and stops. It reads transactions in every format
-Solana has (pump.fun's app uses more than one), and passes over a token the wallet only
-bought, one created for another wallet, and one priced in something other than SOL, which
-the bot does not trade.
+it, its creator's own first buy included, and a new token's first minutes are often its
+busiest. `--watch` narrows that gap: given no address, the command waits for the signing
+wallet to create a pump.fun token, on pump.fun's site or anywhere else, and routes it
+within seconds (four slots after the creation, under two seconds, in the real test). With
+`--send` it asks nothing more once armed: start it, then create the token. Without `--send`
+it reads the token it finds, simulates the routing and stops. It reads transactions in
+every format Solana has (pump.fun's app uses more than one), and passes over a token the
+wallet only bought, one created for another wallet, and one priced in something other than
+SOL, which the bot does not trade.
 
 Then set `TOKEN_MINT` and restart the bot: a bot run as a service takes its own token on
 as the home token, which pays no cut.
@@ -590,14 +591,21 @@ Read this before you trust it with money.
   wallet's history, so it met the first payout with the token already there), a cut on a
   graduated token's fees, and amounts beyond a few thousandths of a SOL. The token never
   held the 0.04 SOL an order needs, so nothing was bought.
-- **`npm run route -- --watch`: its detection checked on mainnet, never sent** (30 December
-  2026). Its function was asked about 21 creation transactions of strangers as they
-  happened, in all three transaction formats in use: it named the new token in 17. The
-  other four were tokens priced in another currency or created for a wallet that did not
-  sign, which it is meant to pass over. The first version read only the older formats and
-  missed every creation sent in the newest, which pump.fun's app uses. The wait itself has
-  seven tests. What follows the detection is the routing above. The two have not yet run
-  together on a real creation.
+- **`npm run route -- --watch --send`: run for real** (31 December 2026), the way a launch
+  goes, on a throwaway test token, for 0.0067 SOL in all. The command was armed on a
+  throwaway wallet, which then created a token on pump.fun with a small first buy in the
+  same transaction. The watch named the token and sent its routing, which landed four
+  slots after the creation, under two seconds. The chain then read 100% to the bot's
+  wallet, locked. A stranger's bot opened an account for the token one slot after it
+  existed; no trade landed before the routing. The first buy's creator fee stayed with the
+  creating wallet, as every fee earned before the routing does. The day before, the
+  detection had been asked about 21 creation transactions of strangers as they happened,
+  in all three transaction formats in use: it named the new token in 17. The other four
+  were tokens priced in another currency or created for a wallet that did not sign, which
+  it is meant to pass over. The first version read only the older formats and missed every
+  creation sent in the newest, which pump.fun's app uses. The wait itself has seven tests.
+  Not exercised: a token created on pump.fun's own site (the test token was created by
+  this repository's code), and trades landing between the creation and the routing.
 - **The newest transaction format, read-only** (same day). Most of pump.fun's transactions
   now come in a format Solana added this year. The service's reader of the wallet's
   history was run over 60 of them from mainnet and read every one, through the main
