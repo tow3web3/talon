@@ -78,16 +78,15 @@ the price with talon in orange, talon's buys as bars along the bottom.
 Read the last rows too. Buying at better moments left the treasury worth about the same in
 simulation (1 SOL more out of 94, too small a gap in a made-up market to call an edge), and
 the price ended the week in the same place. What changes is *when* the buying arrives. It
-lands while the price is falling, so the fall stops a little higher (in 23 of the 24
-markets) and the price spends less time far under its high (in all 24). The effect is
-small, because the fees are small next to the trading: 0.75% of every trade, pump.fun's
-rate for a token of that size. At the lowest point of a fall talon's price sits about 2.6%
-above the timer's, and a week later the two prices are 0.1% apart. Selling into the rises
-costs the tops: the week's highest price is 2.6% lower with talon than with the timer, and
-the price averaged over the week 0.3% lower, in every one of the 24 markets. It softens the
-falls and the rises both. It does not hold a chart up, and it does not push one higher. The market is made up and cannot settle how much of this carries
-over to a real chart. Reproduce the figures and the pictures with `npm run compare -- 7 24`
-and `npm run figure`.
+lands while the price is falling, so the price holds higher in the falls: the week's
+deepest fall is the shallower one in 23 of the 24 markets, the price spends less time far
+under its high in all 24, and at the lowest point of that fall talon's price sits about
+2.6% above the timer's. A week later the two prices are 0.1% apart. The fees that pay for
+it are 0.75% of every trade, pump.fun's rate for a token of that size. Selling into the
+rises costs the tops: the week's highest price is 2.6% lower with talon than with the
+timer, and the price averaged over the week 0.3% lower, in every one of the 24 markets.
+The market is made up and cannot settle how much of this carries over to a real chart.
+Reproduce the figures and the pictures with `npm run compare -- 7 24` and `npm run figure`.
 
 These settings trade often: a first small buy 2% under the high, and sales from 8% above a
 lot's cost. That has a price. 39% of the SOL is spent within 10% of the high, where the
