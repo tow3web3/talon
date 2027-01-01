@@ -1,5 +1,5 @@
 import * as fmt from "./format.js";
-import { $, apiBase, connectedCount, el, externalLink, initSite, percentText, readHub, renderList, setText, tokens } from "./site.js";
+import { $, apiBase, config, connectedCount, el, externalLink, initSite, percentText, readHub, renderList, setText, ticker, tokens } from "./site.js";
 
 const REFRESH_MS = 15_000;
 const MODE_TAG = { sim: "simulated", paper: "practice run" };
@@ -22,7 +22,14 @@ async function read(token) {
 
 /** A token from the bot's own list, in the shape the table is drawn from. */
 function fromHub(entry, hub) {
-  const token = { mint: entry.mint, name: entry.name, ticker: entry.ticker, wallet: hub.wallet, board: `index.html?token=${entry.mint}#board` };
+  // The bot says which token is its operator's own: that one is this site's token, and the home page is its board.
+  const home = entry.home === true;
+  // The bot learns a token's name from a public listing, which a new token does not have yet.
+  // Until then, the token this site gives as its own contract is shown under the site's name.
+  const named = home && entry.mint === config.contract;
+  const name = entry.name ?? (named ? (config.name ?? null) : null);
+  const symbol = entry.ticker ?? (named ? ticker : null);
+  const token = { mint: entry.mint, name, ticker: symbol, wallet: hub.wallet, home, board: home ? "index.html#board" : `index.html?token=${entry.mint}#board` };
   if (!entry.status) return { token, state: null, problem: "not readable right now" };
   return {
     token,
@@ -60,7 +67,15 @@ function row({ token, state, problem }) {
   if (token.board) label.href = token.board;
   // A token with no name is listed by its address, which is then not repeated under it.
   const address = token.name || token.ticker ? fmt.shortAddress(token.mint) : "";
-  name.append(label, el("span", "token-sub", [token.name ? token.ticker : "", address].filter(Boolean).join("  ") || "no name listed yet"));
+  const sub = el("span", "token-sub", [token.name ? token.ticker : "", address].filter(Boolean).join("  ") || "no name listed yet");
+  if (token.home) {
+    // This site's own token says so next to its name, outside the link.
+    const line = el("span", "token-line");
+    line.append(label, el("span", "token-own", "official token"));
+    name.append(line, sub);
+  } else {
+    name.append(label, sub);
+  }
   tr.append(name);
 
   if (!state) {
@@ -96,11 +111,12 @@ function row({ token, state, problem }) {
 }
 
 async function refresh() {
-  // The bot's own list first, then any token listed by hand in the config that the bot does not know.
+  // The bot's own list first, this site's own token at the top of it, then any token listed by hand in the config that the bot does not know.
   const hub = await readHub(true);
   const listed = new Set((hub?.tokens ?? []).map((entry) => entry.mint));
+  const own = (entry) => (entry.home === true ? 0 : 1);
   const rows = [
-    ...(hub?.tokens ?? []).map((entry) => fromHub(entry, hub)),
+    ...[...(hub?.tokens ?? [])].sort((a, b) => own(a) - own(b)).map((entry) => fromHub(entry, hub)),
     ...(await Promise.all(tokens.filter((token) => !listed.has(token.mint)).map(async (token) => ({ token, state: await read(token) })))),
   ];
   const count = connectedCount(hub);
@@ -118,7 +134,7 @@ async function refresh() {
   renderList(
     $("tokens"),
     rows,
-    rows.map((r) => `${r.token.mint}:${r.token.name ?? ""}:${r.state ? `${r.state.status}${r.state.t}${r.state.treasury.cutSol ?? ""}` : "off"}`).join("|"),
+    rows.map((r) => `${r.token.mint}:${r.token.name ?? ""}:${r.token.home ? "own" : ""}:${r.state ? `${r.state.status}${r.state.t}${r.state.treasury.cutSol ?? ""}` : "off"}`).join("|"),
     row,
     null,
   );

@@ -1195,6 +1195,22 @@ button.button {
   color: var(--text-3);
 }
 
+/* This site's own token in the list: its name, then the mark. */
+.token-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.token-own {
+  padding: 1px 6px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
 .empty-state {
   padding: 34px 0 10px;
   border-top: 1px solid var(--line);
