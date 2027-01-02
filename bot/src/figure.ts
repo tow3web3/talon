@@ -2,19 +2,24 @@
  * Draws the website's comparison figures: the same simulated market run twice, once with a
  * buyback on a timer and once with talon.
  *
- *   npm run figure            picks the market closest to the average result and writes
- *                             web/figure-timer.svg, web/figure-talon.svg (every trade marked
- *                             where it happened, and the hours the price spent far under its
- *                             high shaded), web/figure-timer-wallet.svg,
- *                             web/figure-talon-wallet.svg (the SOL each bot had in hand over
- *                             the same days) and web/figure-fall.svg (the two price lines
- *                             over the week's deepest fall)
+ *   npm run figure            picks the market closest to the average result and writes,
+ *                             in web/:
+ *                             figure-timer-bought.svg, figure-talon-bought.svg: the SOL each
+ *                               bot spent on buys over the week, as a running total, on one
+ *                               scale
+ *                             figure-timer-wallet.svg, figure-talon-wallet.svg: the SOL each
+ *                               bot had in hand over the same week
+ *                             figure-trades.svg: three days of the price under each bot, with
+ *                               every trade of both marked where it happened
+ *                             figure-fall.svg: the two price lines over the deepest fall
+ *                             figure-timer.svg, figure-talon.svg: those three days for one
+ *                               bot at a time, with the hours far under the high shaded (the
+ *                               README's pictures)
  *   npm run figure -- 12      draws market number 12 instead
  *
  * Each market runs for a week, and the printed figures cover all of it, the same runs as
- * `npm run compare -- 7 24`. The pictures show three of those days, the deepest fall among
- * them, and that fall closer up. The market is synthetic: this shows what the rules do, not
- * what a real token will do.
+ * `npm run compare -- 7 24`. The market is synthetic: this shows what the rules do, not what
+ * a real token will do. Every picture draws what a run did: none of them is drawn by hand.
  */
 import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -293,7 +298,8 @@ const trace = (path: [number, number][], x: (t: number) => number, y: (price: nu
 /** Day boundaries, as faint rules, so the picture and the strip under it line up. */
 const dayRules = (frame: Frame, height: number) => {
   const x = xOf(frame);
-  const rules = [1, 2].map((day) => `<path d="M${x(frame.from + day * 24 * HOUR).toFixed(1)} 0V${height}"/>`).join("");
+  const days = Array.from({ length: Math.max(0, Math.ceil(frame.hours / 24) - 1) }, (_, i) => i + 1);
+  const rules = days.map((day) => `<path d="M${x(frame.from + day * 24 * HOUR).toFixed(1)} 0V${height}"/>`).join("");
   return `<g stroke="${RULE}" stroke-width="1">${rules}</g>`;
 };
 
@@ -323,7 +329,64 @@ function drawTrades(run: Run, frame: Frame, ink: string, radius: (sol: number) =
   ]);
 }
 
-/** The SOL a bot had in hand over the same days, on a scale shared by both bots. */
+/** A horizontal rule every this many SOL in the running-total pictures. */
+const BOUGHT_RULE_SOL = 50;
+
+/** The SOL a run had spent on buys so far, after each buy: [time, total]. */
+function runningBought(run: Run): [number, number][] {
+  let total = 0;
+  return run.buys.map((buy) => [buy.t, (total += buy.sol)]);
+}
+
+/**
+ * The SOL one bot spent on buys over the week, as a running total: a step up at every buy.
+ * `most` is the top of the scale, the same for both bots, so the two pictures compare by
+ * height. `glow` only changes how the area under talon's line is inked. `beside`: another
+ * run's total, drawn as a dashed line to compare against.
+ */
+function drawBought(run: Run, frame: Frame, ink: string, most: number, glow = false, beside?: Run): string {
+  const x = xOf(frame);
+  const floor = HEIGHT - 1;
+  const y = (sol: number) => floor - (sol / most) * (floor - PAD_Y);
+  const steps = runningBought(run);
+  const end = frame.from + frame.hours * HOUR;
+  const total = steps[steps.length - 1]?.[1] ?? 0;
+  const stairs = (points: [number, number][]) => `M${x(frame.from).toFixed(1)} ${y(0).toFixed(1)}${points.map(([t, sol]) => `H${x(t).toFixed(1)}V${y(sol).toFixed(1)}`).join("")}H${x(end).toFixed(1)}`;
+  const line = stairs(steps);
+  const rules: string[] = [];
+  for (let sol = BOUGHT_RULE_SOL; sol < most; sol += BOUGHT_RULE_SOL) rules.push(`<path d="M0 ${y(sol).toFixed(1)}H${WIDTH}"/>`);
+  return svg([
+    glow ? `<defs><linearGradient id="rise" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${ink}" stop-opacity="0.42"/><stop offset="1" stop-color="${ink}" stop-opacity="0.04"/></linearGradient></defs>` : "",
+    dayRules(frame, HEIGHT),
+    `<g stroke="${RULE}" stroke-width="1">${rules.join("")}</g>`,
+    `<path d="${line}V${floor}H${x(frame.from).toFixed(1)}Z" fill="${glow ? "url(#rise)" : ink}"${glow ? "" : ' fill-opacity="0.12"'}/>`,
+    beside ? `<path d="${stairs(runningBought(beside))}" fill="none" stroke="${TIMER_INK}" stroke-width="1.25" stroke-dasharray="4 4" stroke-linejoin="round"/>` : "",
+    `<path d="${line}" fill="none" stroke="${ink}" stroke-width="${glow ? 2 : 1.5}" stroke-linejoin="round"/>`,
+    `<circle cx="${x(end).toFixed(1)}" cy="${y(total).toFixed(1)}" r="3.5" fill="${ink}" stroke="${GROUND}" stroke-width="1"/>`,
+  ]);
+}
+
+/**
+ * Three days of one market under both bots: the two price lines, which run close together,
+ * and every trade of both where it happened, on one scale.
+ */
+function drawBoth(timer: Run, talon: Run, frame: Frame, radius: (sol: number) => number): string {
+  const x = xOf(frame);
+  const y = yOf(frame);
+  const grey = inside(timer, frame);
+  const orange = inside(talon, frame);
+  const dot = (trade: Sale) => `<circle cx="${x(trade.t).toFixed(1)}" cy="${y(trade.price).toFixed(1)}" r="${radius(trade.sol).toFixed(1)}"/>`;
+  return svg([
+    dayRules(frame, HEIGHT),
+    `<path d="${trace(grey.path, x, y)}" fill="none" stroke="#5c5c5c" stroke-width="1.25" stroke-linejoin="round"/>`,
+    `<g fill="${TIMER_INK}" fill-opacity="0.55">${grey.buys.map(dot).join("")}</g>`,
+    `<path d="${trace(orange.path, x, y)}" fill="none" stroke="#dcdcdc" stroke-width="1.25" stroke-linejoin="round"/>`,
+    `<g fill="${SELL_INK}" stroke="${GROUND}" stroke-width="1">${orange.sells.map(dot).join("")}</g>`,
+    `<g fill="${TALON_INK}" stroke="${GROUND}" stroke-width="1">${orange.buys.map(dot).join("")}</g>`,
+  ]);
+}
+
+/** The SOL a bot had in hand over the days of a frame, on a scale shared by both bots. */
 function drawWallet(run: Run, frame: Frame, ink: string, most: number): string {
   const x = xOf(frame);
   const floor = WALLET_HEIGHT - 3;
@@ -482,13 +545,32 @@ console.log(
     ` (the higher of the two in ${runs.filter((run) => average(run.talon) > average(run.timer)).length} markets).`,
 );
 
+// The whole week: what each bot spent on buys, as a running total, and what it had in hand.
+const week: Frame = { from: start, hours: RUN_HOURS, lo: 0, hi: 1 };
+const weekHand = (run: Run) => inside(run, week).hand.map((point) => point[1]);
+const mostBought = Math.max(picked.timer.bought, picked.talon.bought);
+const mostHand = Math.max(...weekHand(picked.timer), ...weekHand(picked.talon));
+const sales = merge(picked.talon.sells, SELL_MERGE_MS).length;
+console.log(
+  `\nthe week of market ${picked.seed}, drawn as running totals: the timer spent ${picked.timer.bought.toFixed(1)} SOL on buys, talon ${picked.talon.bought.toFixed(1)} SOL` +
+    ` (${(picked.talon.bought / picked.timer.bought).toFixed(1)} times as much). talon's ${sales} runs of sales took in ${picked.talon.sold.toFixed(1)} SOL, at a profit of ${picked.talon.realised.toFixed(1)} SOL: that SOL paid for the buys its fees did not.` +
+    ` Over all ${SEEDS} markets talon spent ${(mean(runs.map((run) => run.talon.bought)) / mean(runs.map((run) => run.timer.bought))).toFixed(1)} times as much on buys, and more than the timer in ${runs.filter((run) => run.talon.bought > run.timer.bought).length} of them.`,
+);
+console.log(
+  `SOL in hand over that week: timer at most ${Math.max(...weekHand(picked.timer)).toFixed(2)}, talon at most ${Math.max(...weekHand(picked.talon)).toFixed(1)}` +
+    ` (after the first day: between ${Math.min(...inside(picked.talon, { ...week, from: start + SKIP_HOURS * HOUR, hours: RUN_HOURS - SKIP_HOURS }).hand.map((point) => point[1])).toFixed(1)} and ${Math.max(...weekHand(picked.talon)).toFixed(1)}).`,
+);
+
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "../../web");
 const shownTrades = [picked.timer, picked.talon].flatMap((run) => [...inside(run, days).buys, ...inside(run, days).sells]);
 const radius = radiusFor(Math.max(...shownTrades.map((trade) => trade.sol)));
 const most = Math.max(...inHand(picked.timer), ...inHand(picked.talon));
+writeFileSync(resolve(web, "figure-timer-bought.svg"), drawBought(picked.timer, week, TIMER_INK, mostBought));
+writeFileSync(resolve(web, "figure-talon-bought.svg"), drawBought(picked.talon, week, TALON_INK, mostBought, true, picked.timer));
+writeFileSync(resolve(web, "figure-timer-wallet.svg"), drawWallet(picked.timer, week, TIMER_INK, mostHand));
+writeFileSync(resolve(web, "figure-talon-wallet.svg"), drawWallet(picked.talon, week, TALON_INK, mostHand));
+writeFileSync(resolve(web, "figure-trades.svg"), drawBoth(picked.timer, picked.talon, days, radius));
+writeFileSync(resolve(web, "figure-fall.svg"), drawFall(picked.timer, picked.talon, fall));
 writeFileSync(resolve(web, "figure-timer.svg"), drawTrades(picked.timer, days, TIMER_INK, radius));
 writeFileSync(resolve(web, "figure-talon.svg"), drawTrades(picked.talon, days, TALON_INK, radius, true));
-writeFileSync(resolve(web, "figure-timer-wallet.svg"), drawWallet(picked.timer, days, TIMER_INK, most));
-writeFileSync(resolve(web, "figure-talon-wallet.svg"), drawWallet(picked.talon, days, TALON_INK, most));
-writeFileSync(resolve(web, "figure-fall.svg"), drawFall(picked.timer, picked.talon, fall));
-console.log(`wrote figure-timer.svg, figure-talon.svg, their two wallet strips and figure-fall.svg in ${web}`);
+console.log(`wrote the two running totals, the two wallet strips, figure-trades.svg, figure-fall.svg and the README's two pictures in ${web}`);

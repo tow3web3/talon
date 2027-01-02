@@ -132,17 +132,15 @@
             <figure class="cell">
               <figcaption class="head">
                 <h3>A buyback on a timer</h3>
-                <p class="cap"><span class="dot dot-timer" aria-hidden="true"></span>each dot is a buy</p>
+                <p class="cap">spends each fee as it comes in</p>
               </figcaption>
-              <p class="strip-cap">
-                <span><span class="band" aria-hidden="true"></span>more than 20% under its high</span><span>13.1 of 72 hours</span>
-              </p>
+              <p class="strip-cap"><span>SOL bought back so far</span><span>a line per 50 SOL</span></p>
               <img
-                src="figure-timer.svg"
+                src="figure-timer-bought.svg"
                 width="600"
                 height="230"
                 loading="lazy"
-                alt="Three days of a simulated price chart. The timer buyback's 432 small buys form an unbroken line of dots along the whole price curve, the peaks included. Lighter bands mark the hours the price spent more than 20% under its 12-hour high: 13.1 of the 72."
+                alt="The SOL a timer buyback spent on buys over one simulated week, as a running total. It is a straight line that climbs steadily to 88 SOL, the fees the bot received. Horizontal lines mark every 50 SOL."
               />
               <p class="strip-cap"><span>SOL in hand</span><span>never above 0.17</span></p>
               <img
@@ -151,59 +149,112 @@
                 width="600"
                 height="64"
                 loading="lazy"
-                alt="The SOL the timer buyback holds over the same three days: a flat line at zero, because it spends every fee within ten minutes."
+                alt="The SOL the timer buyback holds over the same week: a flat line at zero, because it spends every fee within ten minutes."
               />
               <dl class="kv">
                 <div>
-                  <dt>Spent within 10% of the high</dt>
-                  <dd>47%</dd>
+                  <dt>Bought back in a week</dt>
+                  <dd>87.9 SOL</dd>
+                </div>
+                <div>
+                  <dt>Sold into rises</dt>
+                  <dd>never</dd>
+                </div>
+                <div>
+                  <dt>Profit on those sales</dt>
+                  <dd>none</dd>
                 </div>
                 <div>
                   <dt>In hand when a fall begins</dt>
                   <dd>0.06 SOL</dd>
+                </div>
+                <div>
+                  <dt>Treasury worth at the end</dt>
+                  <dd>93.6 SOL</dd>
                 </div>
               </dl>
             </figure>
             <figure class="cell">
               <figcaption class="head">
                 <h3>talon</h3>
-                <p class="cap">
-                  <span class="dot dot-talon" aria-hidden="true"></span>bought
-                  <span class="dot dot-sold dot-gap" aria-hidden="true"></span>sold
-                </p>
+                <p class="cap">dashed line: the timer's total</p>
               </figcaption>
-              <p class="strip-cap">
-                <span><span class="band" aria-hidden="true"></span>more than 20% under its high</span><span>10.1 of 72 hours</span>
-              </p>
+              <p class="strip-cap"><span>SOL bought back so far</span><span>a line per 50 SOL</span></p>
               <img
-                src="figure-talon.svg"
+                src="figure-talon-bought.svg"
                 width="600"
                 height="230"
                 loading="lazy"
-                alt="The same three days on the same axes. talon's 87 buys sit in the falls, small on a shallow one and larger as a fall deepens. Its 17 runs of sales sit on the rises that follow. The lighter bands, the hours more than 20% under the 12-hour high, add up to 10.1 of the 72."
+                alt="The same week on the same scale for talon. Its running total of buys stays close to the timer's, drawn as a dashed line, for the first four days. It then climbs in steps at each fall and ends the week at 178 SOL, twice the timer's 88."
               />
-              <p class="strip-cap"><span>SOL in hand</span><span>17.1 to 50.4</span></p>
+              <p class="strip-cap"><span>SOL in hand</span><span>up to 50.4</span></p>
               <img
                 class="strip"
                 src="figure-talon-wallet.svg"
                 width="600"
                 height="64"
                 loading="lazy"
-                alt="The SOL talon holds over the same three days, on the same scale: between 17.1 and 50.4 SOL. It steps down at each fall and builds back on each rise."
+                alt="The SOL talon holds over the same week, on the same scale. It builds up to 50 SOL, steps down at each fall and builds back on each rise."
               />
               <dl class="kv">
                 <div>
-                  <dt>Spent within 10% of the high</dt>
-                  <dd>39%</dd>
+                  <dt>Bought back in a week</dt>
+                  <dd>192.2 SOL</dd>
+                </div>
+                <div>
+                  <dt>Sold into rises</dt>
+                  <dd>134.7 SOL</dd>
+                </div>
+                <div>
+                  <dt>Profit on those sales</dt>
+                  <dd>14.8 SOL</dd>
                 </div>
                 <div>
                   <dt>In hand when a fall begins</dt>
                   <dd>24 SOL</dd>
                 </div>
+                <div>
+                  <dt>Treasury worth at the end</dt>
+                  <dd>94.9 SOL</dd>
+                </div>
               </dl>
             </figure>
           </div>
+          <div class="row">
+            <div class="cell">
+              <p class="note note-wide">
+                Both bots receive the same fees, about 89 SOL in the week. A timer spends them as they arrive and
+                never sells. talon holds them for the falls, sells part of what it bought once the price has
+                recovered, never at a loss, and buys again at the next fall. That is how the same fees paid for
+                192 SOL of buying, 2.2 times a timer's, and more than a timer's in every one of the 24 markets.
+                The two pictures are one market's week on one scale. The figures under them are the average of
+                the 24.
+              </p>
+            </div>
+          </div>
           <div class="row row-halves versus">
+            <figure class="cell">
+              <figcaption class="head">
+                <h3>Where the buys land</h3>
+                <p class="cap">
+                  <span class="dot dot-timer" aria-hidden="true"></span>timer
+                  <span class="dot dot-talon dot-gap" aria-hidden="true"></span>talon bought
+                  <span class="dot dot-sold dot-gap" aria-hidden="true"></span>sold
+                </p>
+              </figcaption>
+              <img
+                src="figure-trades.svg"
+                width="600"
+                height="230"
+                loading="lazy"
+                alt="Three days of that market, with the price under each bot drawn as a line. The two lines run close together, the timer's a little higher at the peaks. The timer's 432 small buys form an unbroken chain along the whole curve, the peaks included. talon's 87 buys sit in the falls, larger as a fall deepens, and its 17 runs of sales sit on the rises that follow."
+              />
+              <p class="note">
+                Three days of that week, with the price under each bot: the two lines run close together. The
+                timer's 432 buys follow the price everywhere, the peaks included. talon's 87 buys sit in the
+                falls, larger as a fall deepens, and its 17 runs of sales on the rises that follow.
+              </p>
+            </figure>
             <figure class="cell">
               <figcaption class="head">
                 <h3>Where the SOL was spent</h3>
@@ -242,36 +293,6 @@
                 once the price is 10% to 30% down. It buys often, so its small buys start 2% under the high.
               </p>
             </figure>
-            <div class="cell">
-              <div class="head">
-                <h3>With the same fees</h3>
-                <p class="cap">about 89 SOL each, one week</p>
-              </div>
-              <dl class="kv kv-pair">
-                <div>
-                  <dt>Bought back</dt>
-                  <dd>192.2 SOL <span class="sub">87.9 on a timer</span></dd>
-                </div>
-                <div>
-                  <dt>Sold into rises</dt>
-                  <dd>134.7 SOL <span class="sub">a timer never sells</span></dd>
-                </div>
-                <div>
-                  <dt>Profit on those sales</dt>
-                  <dd>14.8 SOL <span class="sub">none on a timer</span></dd>
-                </div>
-                <div>
-                  <dt>Treasury worth at the end</dt>
-                  <dd>94.9 SOL <span class="sub">93.6 on a timer</span></dd>
-                </div>
-              </dl>
-              <p class="note">
-                Once the price has recovered, talon sells part of what it bought, never at a loss, and keeps the
-                SOL for the next fall. That is how 90 SOL of fees paid for 192 SOL of buying. The treasury ended
-                the week 1 SOL ahead of a timer's: about equal, and too small a gap in a made-up market to call
-                an edge.
-              </p>
-            </div>
           </div>
           <div class="row row-halves versus">
             <figure class="cell">
@@ -330,7 +351,7 @@
               <p class="note note-wide">
                 A simulation, not a track record: 24 made-up markets of one week each, with the same fees going to
                 both bots, 0.75% of every trade, which is pump.fun's rate for a token of that size. The charts show
-                three days of the market closest to the average. "The high" is the highest price of the 12 hours
+                the market closest to the average: its whole week, then three of its days. "The high" is the highest price of the 12 hours
                 before, the same yardstick for both bots. Buying at better moments did not leave the treasury
                 worth more: both ended about equal, and so did the price. What changes is when the buying
                 arrives, and how deep the falls go. Reproduce it with <code>npm run compare</code> and
